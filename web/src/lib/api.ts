@@ -1,0 +1,223 @@
+import type {
+  AsyncTaskItem,
+  AuditLogItem,
+  CaddyBinaryItem,
+  Diagnostic,
+  DraftOverview,
+  FileDetailResponse,
+  FileDiff,
+  GlobalFileView,
+  LogRollChange,
+  PluginSearchResult,
+  RevisionItem,
+  RuntimeStatus,
+  SiteFileView,
+  ValidationReport,
+} from "./types"
+
+let csrfToken = ""
+
+export function setCSRFToken(token: string) {
+  csrfToken = token
+}
+
+export class ApiClientError extends Error {
+  status: number
+  code: string
+  validation?: ValidationReport
+  logRollChanges?: LogRollChange[]
+  conflict?: Record<string, unknown>
+
+  constructor(status: number, body: Record<string, unknown>) {
+    super((body.message as string) || `请求失败 (${status})`)
+    this.status = status
+    this.code = (body.code as string) || "ERROR"
+    this.validation = body.validation as ValidationReport | undefined
+    this.logRollChanges = body.logRollChanges as LogRollChange[] | undefined
+    this.conflict = body.conflict as Record<string, unknown> | undefined
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers || {})
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json")
+  }
+  if (csrfToken && init.method && init.method !== "GET") {
+    headers.set("X-CSRF-Token", csrfToken)
+  }
+
+  const resp = await fetch(`/api/v1${path}`, {
+    ...init,
+    headers,
+    credentials: "same-origin",
+  })
+
+  const text = await resp.text()
+  let data: Record<string, unknown> = {}
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = { message: text }
+    }
+  }
+
+  if (!resp.ok) {
+    throw new ApiClientError(resp.status, data)
+  }
+  return data as unknown as T
+}
+
+export const api = {
+  me: () =>
+    request<{ authenticated: boolean; username?: string; csrfToken?: string }>("/auth/me"),
+
+  login: (username: string, password: string) =>
+    request<{ authenticated: boolean; username: string; csrfToken: string }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+
+  logout: () =>
+    request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
+
+  getDraft: () =>
+    request<DraftOverview>("/draft"),
+
+  getDraftFile: (path: string) =>
+    request<FileDetailResponse>(`/draft/file?path=${encodeURIComponent(path)}`),
+
+  previewPatch: (payload: {
+    path: string
+    baseRaw?: string
+    raw?: string
+    siteView?: SiteFileView
+    globalView?: GlobalFileView
+  }) =>
+    request<{
+      path: string
+      raw: string
+      disabled: boolean
+      globalView?: GlobalFileView
+      siteView?: SiteFileView
+      diffFromBefore: FileDiff
+      diffFromActive: FileDiff
+    }>("/draft/preview-patch", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  saveDraft: (payload: {
+    baseRevision: number
+    draftVersion: number
+    upserts?: {
+      path: string
+      raw?: string
+      siteView?: SiteFileView
+      globalView?: GlobalFileView
+    }[]
+    deletePaths?: string[]
+  }) =>
+    request<DraftOverview>("/draft", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  createSite: (payload: {
+    baseRevision: number
+    draftVersion: number
+    fileName: string
+    copyFromPath?: string
+    addresses?: string[]
+    mode?: string
+    upstream?: string
+    rootPath?: string
+    redirectTo?: string
+  }) =>
+    request<FileDetailResponse>("/draft/sites", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  resetDraft: () =>
+    request<DraftOverview>("/draft/reset", { method: "POST" }),
+
+  validateDraft: () =>
+    request<ValidationReport>("/draft/validate", { method: "POST" }),
+
+  publish: (payload: {
+    baseRevision: number
+    draftVersion: number
+    comment: string
+    confirmRestart?: boolean
+  }) =>
+    request<RevisionItem>("/publish", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listRevisions: () =>
+    request<{ revisions: RevisionItem[] }>("/revisions"),
+
+  getRevision: (rev: number) =>
+    request<{
+      revision: RevisionItem
+      files: { path: string; kind: string; content: string; disabled: boolean }[]
+      diffsFromActive: FileDiff[]
+      hasChanges: boolean
+      requiresRestart: boolean
+      logRollChanges?: LogRollChange[]
+    }>(`/revisions/${rev}`),
+
+  rollback: (rev: number, payload: { comment: string; confirmRestart?: boolean }) =>
+    request<RevisionItem>(`/revisions/${rev}/rollback`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  searchPlugins: (q: string, refresh = false) =>
+    request<PluginSearchResult>(
+      `/plugins/packages?q=${encodeURIComponent(q)}${refresh ? "&refresh=true" : ""}`
+    ),
+
+  startBuild: (payload: {
+    caddyVersion: string
+    plugins: { packagePath: string; version?: string }[]
+  }) =>
+    request<AsyncTaskItem>("/plugins/builds", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listBinaries: () =>
+    request<{ binaries: CaddyBinaryItem[] }>("/binaries"),
+
+  validateBinary: (binaryId: string) =>
+    request<{
+      ok: boolean
+      diagnostics?: Diagnostic[]
+      rawOutput?: string
+      error?: string
+    }>(`/binaries/${encodeURIComponent(binaryId)}/validate`, {
+      method: "POST",
+    }),
+
+  switchBinary: (binaryId: string, confirm: boolean) =>
+    request<AsyncTaskItem>(`/binaries/${encodeURIComponent(binaryId)}/switch`, {
+      method: "POST",
+      body: JSON.stringify({ confirm }),
+    }),
+
+  listTasks: () =>
+    request<{ tasks: AsyncTaskItem[] }>("/tasks"),
+
+  getTask: (taskId: string) =>
+    request<AsyncTaskItem>(`/tasks/${encodeURIComponent(taskId)}`),
+
+  runtimeStatus: () =>
+    request<RuntimeStatus>("/runtime/status"),
+
+  listAuditLogs: () =>
+    request<{ logs: AuditLogItem[] }>("/audit-logs"),
+}

@@ -1,0 +1,37 @@
+# Stage 1: Build base Caddy binary with combine + cloudflare IP plugins
+FROM golang:alpine AS caddy-base-builder
+RUN apk add --no-cache git ca-certificates
+RUN go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+ARG CADDY_VERSION=v2.11.4
+RUN CGO_ENABLED=0 xcaddy build ${CADDY_VERSION} \
+    --output /out/caddy \
+    --with github.com/fvbommel/caddy-combine-ip-ranges \
+    --with github.com/WeidiDeng/caddy-cloudflare-ip
+
+# Stage 2: Build Go process manager (caddy-supervisor)
+FROM golang:alpine AS supervisor-builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY internal ./internal
+COPY cmd/caddy-supervisor ./cmd/caddy-supervisor
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/caddy-supervisor ./cmd/caddy-supervisor
+
+# Stage 3: Runtime image
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates tzdata
+ENV XDG_DATA_HOME=/data \
+    XDG_CONFIG_HOME=/config \
+    CADDY_ADMIN_SOCKET=/run/caddy/admin.sock \
+    SUPERVISOR_SOCKET=/run/caddy-supervisor/supervisor.sock \
+    CADDY_BUNDLED_BINARY=/opt/caddy-panel/base/caddy \
+    CADDY_SEED_DIR=/etc/caddy-seed
+
+COPY --from=caddy-base-builder /out/caddy /opt/caddy-panel/base/caddy
+COPY --from=supervisor-builder /out/caddy-supervisor /usr/local/bin/caddy-supervisor
+COPY Caddyfile /etc/caddy-seed/Caddyfile
+
+RUN mkdir -p /data /config /var/log/caddy /run/caddy /run/caddy-supervisor \
+    /var/lib/caddy-panel/state /var/lib/caddy-panel/snapshots /var/lib/caddy-panel/binaries
+
+ENTRYPOINT ["/usr/local/bin/caddy-supervisor"]

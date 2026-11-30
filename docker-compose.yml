@@ -1,0 +1,99 @@
+services:
+  caddy:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.caddy
+    container_name: caddy-panel-caddy
+    restart: unless-stopped
+    network_mode: host
+    tmpfs:
+      - /run/caddy:mode=0700
+    environment:
+      - TZ=${TZ:-Asia/Hong_Kong}
+      - CADDY_ADMIN_SOCKET=/run/caddy/admin.sock
+      - SUPERVISOR_SOCKET=/run/caddy-supervisor/supervisor.sock
+      - METRICS_TOKEN_FILE=/run/secrets/metrics_token
+    secrets:
+      - metrics_token
+    volumes:
+      - ${HOST_WWWROOT:-/www/wwwroot}:/www/wwwroot:ro
+      - ${HOST_STREAM_DIR:-/box/stream}:/box/stream:ro
+      - ${HOST_IMGLIB_DIR:-/noyacg/img/ImageLib/db}:/noyacg/img/ImageLib/db:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+      - caddy_state:/var/lib/caddy-panel/state
+      - config_snapshots:/var/lib/caddy-panel/snapshots
+      - caddy_binaries:/var/lib/caddy-panel/binaries
+      - caddy_artifacts:/artifacts:ro
+      - supervisor_ipc:/run/caddy-supervisor
+
+  panel:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.panel
+    container_name: caddy-panel-web
+    restart: unless-stopped
+    depends_on:
+      - caddy
+      - builder
+    ports:
+      - "127.0.0.1:18090:18090"
+    networks:
+      - panel_internal
+    environment:
+      - TZ=${TZ:-Asia/Hong_Kong}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD_HASH_FILE=/run/secrets/admin_password_hash
+      - PANEL_DB_PATH=/var/lib/caddy-panel/db/panel.db
+      - SUPERVISOR_SOCKET=/run/caddy-supervisor/supervisor.sock
+      - BUILDER_API_URL=http://builder:18091
+      - CADDY_PACKAGES_URL=${CADDY_PACKAGES_URL:-https://caddyserver.com/api/packages}
+    secrets:
+      - admin_password_hash
+    volumes:
+      - panel_db:/var/lib/caddy-panel/db
+      - config_snapshots:/var/lib/caddy-panel/snapshots:ro
+      - caddy_binaries:/var/lib/caddy-panel/binaries:ro
+      - caddy_artifacts:/artifacts:ro
+      - supervisor_ipc:/run/caddy-supervisor
+
+  builder:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.builder
+    container_name: caddy-panel-builder
+    restart: unless-stopped
+    networks:
+      - panel_internal
+    environment:
+      - TZ=${TZ:-Asia/Hong_Kong}
+      - BUILDER_CACHE_DIR=/cache
+      - BUILDER_ARTIFACTS_DIR=/artifacts
+      - BUILDER_LISTEN_ADDR=:18091
+      - GOPROXY=${GOPROXY:-https://proxy.golang.org,direct}
+    volumes:
+      - builder_cache:/cache
+      - caddy_artifacts:/artifacts
+
+networks:
+  panel_internal:
+    driver: bridge
+
+secrets:
+  admin_password_hash:
+    file: ./secrets/admin_password_hash
+  metrics_token:
+    file: ./secrets/metrics_token
+
+volumes:
+  caddy_data:
+  caddy_config:
+  caddy_logs:
+  caddy_state:
+  config_snapshots:
+  caddy_binaries:
+  caddy_artifacts:
+  builder_cache:
+  panel_db:
+  supervisor_ipc:

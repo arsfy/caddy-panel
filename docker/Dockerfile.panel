@@ -1,0 +1,39 @@
+# Stage 1: Build React + TypeScript + Vite + shadcn/ui SPA
+FROM node:22-alpine AS web-builder
+RUN corepack enable && corepack prepare pnpm@10.6.5 --activate
+WORKDIR /web
+COPY web/package.json ./
+RUN pnpm install --ignore-scripts && npm rebuild esbuild
+COPY web ./
+RUN npx tsc -b && npx vite build
+
+# Stage 2: Build Echo v5 + GCORM + SQLite panel backend
+FROM golang:alpine AS panel-builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY internal ./internal
+COPY cmd/panel ./cmd/panel
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/caddy-panel ./cmd/panel
+
+# Stage 3: Runtime image
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates tzdata
+WORKDIR /app
+
+COPY --from=panel-builder /out/caddy-panel /usr/local/bin/caddy-panel
+COPY --from=web-builder /web/dist /app/web/dist
+COPY Caddyfile /etc/caddy-seed/Caddyfile
+
+RUN mkdir -p /var/lib/caddy-panel/db /run/caddy-supervisor
+
+ENV PANEL_LISTEN_ADDR=:18090 \
+    PANEL_DB_PATH=/var/lib/caddy-panel/db/panel.db \
+    PANEL_WEB_DIST=/app/web/dist \
+    SEED_CONFIG_DIR=/etc/caddy-seed \
+    SUPERVISOR_SOCKET=/run/caddy-supervisor/supervisor.sock \
+    BUILDER_API_URL=http://builder:18091 \
+    ADMIN_PASSWORD_HASH_FILE=/run/secrets/admin_password_hash
+
+EXPOSE 18090
+ENTRYPOINT ["/usr/local/bin/caddy-panel"]

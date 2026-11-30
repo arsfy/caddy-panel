@@ -1,0 +1,25 @@
+(common) {
+	encode zstd gzip
+	log {
+		output file /var/log/caddy/{args[0]}.log
+	}
+}
+
+(bt_proxy) {
+	reverse_proxy {args[0]}
+}
+
+(deny_sensitive) {
+	@sensitive path /.git /.git/* /.env /.env.*
+	respond @sensitive 404
+}
+
+(fs) {
+	file_server
+}
+
+import sites/*.caddy
+
+http:// {
+	respond 404
+}

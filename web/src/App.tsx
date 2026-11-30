@@ -1,0 +1,732 @@
+import { useCallback, useEffect, useState } from "react"
+import {
+  Activity,
+  AlertTriangle,
+  Boxes,
+  Globe,
+  LogOut,
+  Plus,
+  RotateCcw,
+  Search,
+  Server,
+  Settings2,
+  Shield,
+  UploadCloud,
+} from "lucide-react"
+import { api, setCSRFToken } from "@/lib/api"
+import type {
+  DraftOverview,
+  FileDetailResponse,
+  GlobalFileView,
+  RuntimeStatus,
+  SiteFileView,
+} from "@/lib/types"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  Badge,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/primitives"
+import { GlobalEditor } from "@/components/GlobalEditor"
+import { PluginBuilderPage } from "@/components/PluginBuilderPage"
+import { HistoryAndAuditPage, PublishDialog } from "@/components/PublishAndHistoryDialogs"
+import { SiteEditor } from "@/components/SiteEditor"
+
+type NavSection = "sites" | "global" | "plugins" | "history"
+
+export default function App() {
+  const [authChecked, setAuthChecked] = useState(false)
+  const [authenticated, setAuthenticated] = useState(false)
+  const [username, setUsername] = useState("admin")
+  const [loginUser, setLoginUser] = useState("admin")
+  const [loginPass, setLoginPass] = useState("")
+  const [loginLoading, setLoginLoading] = useState(false)
+  const [loginError, setLoginError] = useState("")
+
+  const [nav, setNav] = useState<NavSection>("sites")
+  const [draft, setDraft] = useState<DraftOverview | null>(null)
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
+  const [siteFilter, setSiteFilter] = useState("")
+  const [selectedSitePath, setSelectedSitePath] = useState<string>("")
+  const [currentFile, setCurrentFile] = useState<FileDetailResponse | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [publishOpen, setPublishOpen] = useState(false)
+
+  // New / Duplicate Site Modal
+  const [newSiteOpen, setNewSiteOpen] = useState(false)
+  const [copySourcePath, setCopySourcePath] = useState<string>("")
+  const [newSiteName, setNewSiteName] = useState("")
+  const [newSiteAddrs, setNewSiteAddrs] = useState("")
+  const [newSiteMode, setNewSiteMode] = useState("proxy")
+  const [newSiteTarget, setNewSiteTarget] = useState("127.0.0.1:8080")
+
+  // Toast message
+  const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null)
+
+  const notify = useCallback((text: string, isError = false) => {
+    setToast({ text, isError })
+    setTimeout(() => {
+      setToast((cur) => (cur?.text === text ? null : cur))
+    }, 4500)
+  }, [])
+
+  const loadWorkspace = useCallback(async () => {
+    try {
+      const [ov, rt] = await Promise.all([api.getDraft(), api.runtimeStatus()])
+      setDraft(ov)
+      setRuntime(rt)
+      if (!selectedSitePath && ov.sites.length > 0) {
+        setSelectedSitePath(ov.sites[0].path)
+      }
+      return ov
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "加载工作区失败", true)
+      return null
+    }
+  }, [selectedSitePath, notify])
+
+  useEffect(() => {
+    api
+      .me()
+      .then((res) => {
+        if (res.authenticated && res.csrfToken) {
+          setCSRFToken(res.csrfToken)
+          setAuthenticated(true)
+          setUsername(res.username || "admin")
+        }
+      })
+      .catch(() => {})
+      .finally(() => setAuthChecked(true))
+  }, [])
+
+  useEffect(() => {
+    if (authenticated) {
+      loadWorkspace()
+    }
+  }, [authenticated])
+
+  // Load selected file when nav or selectedSitePath changes
+  useEffect(() => {
+    if (!authenticated) return
+    if (nav === "global") {
+      api
+        .getDraftFile("Caddyfile")
+        .then(setCurrentFile)
+        .catch((err) => notify(err.message, true))
+    } else if (nav === "sites" && selectedSitePath) {
+      api
+        .getDraftFile(selectedSitePath)
+        .then(setCurrentFile)
+        .catch((err) => notify(err.message, true))
+    }
+  }, [authenticated, nav, selectedSitePath])
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoginLoading(true)
+    setLoginError("")
+    try {
+      const res = await api.login(loginUser, loginPass)
+      setCSRFToken(res.csrfToken)
+      setUsername(res.username)
+      setAuthenticated(true)
+      setLoginPass("")
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : "登录失败")
+    } finally {
+      setLoginLoading(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    await api.logout().catch(() => {})
+    setCSRFToken("")
+    setAuthenticated(false)
+  }
+
+  const saveSiteView = async (siteView: SiteFileView) => {
+    if (!draft || !currentFile) return
+    setSaving(true)
+    try {
+      const ov = await api.saveDraft({
+        baseRevision: draft.baseRevision,
+        draftVersion: draft.draftVersion,
+        upserts: [{ path: currentFile.path, siteView }],
+      })
+      setDraft(ov)
+      const refreshed = await api.getDraftFile(currentFile.path)
+      setCurrentFile(refreshed)
+      notify(`已保存 ${currentFile.path} 至草稿 v${ov.draftVersion}`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "保存失败", true)
+      await loadWorkspace()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const saveGlobalView = async (globalView: GlobalFileView) => {
+    if (!draft) return
+    setSaving(true)
+    try {
+      const ov = await api.saveDraft({
+        baseRevision: draft.baseRevision,
+        draftVersion: draft.draftVersion,
+        upserts: [{ path: "Caddyfile", globalView }],
+      })
+      setDraft(ov)
+      const refreshed = await api.getDraftFile("Caddyfile")
+      setCurrentFile(refreshed)
+      notify(`已保存主配置 Caddyfile 至草稿 v${ov.draftVersion}`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "保存失败", true)
+      await loadWorkspace()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const saveRawFile = async (path: string, raw: string) => {
+    if (!draft) return
+    setSaving(true)
+    try {
+      const ov = await api.saveDraft({
+        baseRevision: draft.baseRevision,
+        draftVersion: draft.draftVersion,
+        upserts: [{ path, raw }],
+      })
+      setDraft(ov)
+      const refreshed = await api.getDraftFile(path)
+      setCurrentFile(refreshed)
+      notify(`已保存 ${path} 原文至草稿 v${ov.draftVersion}`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "保存失败", true)
+      await loadWorkspace()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const deleteSiteFile = async (path: string) => {
+    if (!draft) return
+    setSaving(true)
+    try {
+      const ov = await api.saveDraft({
+        baseRevision: draft.baseRevision,
+        draftVersion: draft.draftVersion,
+        deletePaths: [path],
+      })
+      setDraft(ov)
+      const nextSite = ov.sites[0]?.path || ""
+      setSelectedSitePath(nextSite)
+      if (!nextSite) setCurrentFile(null)
+      notify(`已从草稿删除 ${path}`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "删除站点失败", true)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleCreateOrCopySite = async () => {
+    if (!draft || !newSiteName.trim()) return
+    try {
+      const addrs = newSiteAddrs
+        .split(/[,\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+      const created = await api.createSite({
+        baseRevision: draft.baseRevision,
+        draftVersion: draft.draftVersion,
+        fileName: newSiteName.trim(),
+        copyFromPath: copySourcePath || undefined,
+        addresses: addrs.length > 0 ? addrs : undefined,
+        mode: newSiteMode,
+        upstream: newSiteMode === "proxy" ? newSiteTarget : undefined,
+        rootPath:
+          newSiteMode === "static" || newSiteMode === "spa" ? newSiteTarget : undefined,
+        redirectTo: newSiteMode === "redirect" ? newSiteTarget : undefined,
+      })
+      setNewSiteOpen(false)
+      setNewSiteName("")
+      setNewSiteAddrs("")
+      setCopySourcePath("")
+      await loadWorkspace()
+      setNav("sites")
+      setSelectedSitePath(created.path)
+      setCurrentFile(created)
+      notify(`站点 ${created.path} 已创建`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "创建站点失败", true)
+    }
+  }
+
+  const handleResetDraft = async () => {
+    try {
+      const ov = await api.resetDraft()
+      setDraft(ov)
+      if (nav === "global") {
+        setCurrentFile(await api.getDraftFile("Caddyfile"))
+      } else if (selectedSitePath) {
+        const target = ov.sites.find((s) => s.path === selectedSitePath)?.path || ov.sites[0]?.path
+        if (target) {
+          setSelectedSitePath(target)
+          setCurrentFile(await api.getDraftFile(target))
+        }
+      }
+      notify("草稿已重置至当前生效修订")
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "重置草稿失败", true)
+    }
+  }
+
+  if (!authChecked) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-zinc-950 text-xs text-zinc-500">
+        正在初始化控制面板...
+      </div>
+    )
+  }
+
+  if (!authenticated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
+        <div className="w-full max-w-sm space-y-6 rounded-lg border border-zinc-800/90 bg-zinc-950 p-6 shadow-2xl">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-emerald-400">
+              <Shield className="h-5 w-5" />
+              <span className="font-mono text-xs uppercase tracking-widest">
+                127.0.0.1:18090
+              </span>
+            </div>
+            <h1 className="text-lg font-semibold text-zinc-100">Caddy 管理面板</h1>
+            <p className="text-xs text-zinc-400">
+              单管理员认证（初始密码哈希由 Docker Compose Secret 注入）
+            </p>
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-3.5">
+            <div>
+              <label className="mb-1 block text-xs text-zinc-300">管理员账号</label>
+              <Input
+                value={loginUser}
+                onChange={(e) => setLoginUser(e.target.value)}
+                autoComplete="username"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-zinc-300">管理员密码</label>
+              <Input
+                type="password"
+                value={loginPass}
+                onChange={(e) => setLoginPass(e.target.value)}
+                placeholder="输入管理员密码"
+                autoComplete="current-password"
+              />
+            </div>
+            {loginError && (
+              <div className="rounded border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                {loginError}
+              </div>
+            )}
+            <Button type="submit" className="w-full" disabled={loginLoading}>
+              {loginLoading ? "正在验证..." : "登录管理面板"}
+            </Button>
+          </form>
+        </div>
+      </div>
+    )
+  }
+
+  const filteredSites = (draft?.sites || []).filter((s) => {
+    const q = siteFilter.trim().toLowerCase()
+    if (!q) return true
+    return (
+      s.name.toLowerCase().includes(q) ||
+      s.addresses.some((a) => a.toLowerCase().includes(q))
+    )
+  })
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+      {/* Top Operational Bar */}
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800/90 bg-zinc-950 px-4">
+        <div className="flex items-center gap-5">
+          <div className="flex items-center gap-2">
+            <Server className="h-4 w-4 text-emerald-400" />
+            <span className="text-sm font-semibold tracking-tight">Caddy Control Plane</span>
+          </div>
+
+          <nav className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setNav("sites")}
+              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                nav === "sites"
+                  ? "bg-zinc-800 text-zinc-100"
+                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5" />
+              站点管理 ({draft?.sites.length || 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => setNav("global")}
+              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                nav === "global"
+                  ? "bg-zinc-800 text-zinc-100"
+                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+              }`}
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              全局与片段
+              {draft?.mainModified && (
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNav("plugins")}
+              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                nav === "plugins"
+                  ? "bg-zinc-800 text-zinc-100"
+                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+              }`}
+            >
+              <Boxes className="h-3.5 w-3.5" />
+              插件与构建器
+            </button>
+            <button
+              type="button"
+              onClick={() => setNav("history")}
+              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                nav === "history"
+                  ? "bg-zinc-800 text-zinc-100"
+                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5" />
+              历史回滚与审计
+            </button>
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <div className="hidden items-center gap-2 text-xs text-zinc-400 xl:flex">
+            <Badge variant={runtime?.supervisor?.running ? "emerald" : "zinc"}>
+              {runtime?.supervisor?.caddyVersion || runtime?.activeBinary?.caddyVersion || "Caddy"}
+            </Badge>
+            <span className="font-mono text-[11px]">
+              生效 #{draft?.activeRevision ?? 1} · 草稿 v{draft?.draftVersion ?? 1}
+            </span>
+          </div>
+
+          {draft?.hasUnpublishedChanges && (
+            <Button variant="ghost" size="sm" onClick={handleResetDraft} title="丢弃未发布变更">
+              <RotateCcw className="h-3.5 w-3.5" /> 重置草稿
+            </Button>
+          )}
+
+          <Button size="sm" onClick={() => setPublishOpen(true)}>
+            <UploadCloud className="h-3.5 w-3.5" />
+            校验并发布
+            {draft?.hasUnpublishedChanges && (
+              <span className="ml-0.5 rounded bg-zinc-950/30 px-1 text-[10px]">待发布</span>
+            )}
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleLogout}
+            title={`退出登录 (${username})`}
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </header>
+
+      {/* Stale Draft Conflict Banner */}
+      {draft?.isStale && (
+        <div className="flex items-center justify-between border-b border-red-500/30 bg-red-500/15 px-4 py-2 text-xs text-red-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-red-400" />
+            <span>
+              检测到冲突：当前草稿基于旧修订 #{draft.baseRevision}，而线上最新活跃修订已变更为 #
+              {draft.activeRevision}。过期草稿禁止直接覆盖发布。
+            </span>
+          </div>
+          <Button variant="secondary" size="sm" onClick={handleResetDraft}>
+            同步草稿至最新修订 #{draft.activeRevision}
+          </Button>
+        </div>
+      )}
+
+      {/* Toast */}
+      {toast && (
+        <div
+          className={`fixed bottom-4 right-4 z-50 rounded-md border px-4 py-2.5 text-xs shadow-xl ${
+            toast.isError
+              ? "border-red-500/40 bg-zinc-950 text-red-300"
+              : "border-emerald-500/40 bg-zinc-950 text-emerald-300"
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
+
+      {/* Main Workspace */}
+      <div className="flex min-h-0 flex-1">
+        {nav === "sites" && (
+          <>
+            {/* Left Sidebar: 22 Sites List */}
+            <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-800/90 bg-zinc-950">
+              <div className="space-y-2 border-b border-zinc-800/80 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-zinc-300">
+                    站点配置文件 ({filteredSites.length})
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setCopySourcePath("")
+                      setNewSiteName("")
+                      setNewSiteAddrs("")
+                      setNewSiteOpen(true)
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> 新增站点
+                  </Button>
+                </div>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
+                  <Input
+                    className="h-7 pl-7 text-xs"
+                    placeholder="过滤域名或文件名..."
+                    value={siteFilter}
+                    onChange={(e) => setSiteFilter(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex-1 divide-y divide-zinc-900 overflow-y-auto">
+                {filteredSites.map((s) => {
+                  const active = selectedSitePath === s.path
+                  return (
+                    <button
+                      key={s.path}
+                      type="button"
+                      onClick={() => setSelectedSitePath(s.path)}
+                      className={`w-full px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                        active ? "bg-zinc-900" : "hover:bg-zinc-900/50"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          className={`truncate font-mono text-xs font-medium ${
+                            s.disabled
+                              ? "text-zinc-500 line-through"
+                              : active
+                                ? "text-emerald-400"
+                                : "text-zinc-200"
+                          }`}
+                        >
+                          {s.name}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {s.blockCount > 1 && (
+                            <Badge variant="zinc">{s.blockCount} 块</Badge>
+                          )}
+                          {s.disabled && <Badge variant="amber">停用</Badge>}
+                          {s.modified && (
+                            <span
+                              className="h-2 w-2 rounded-full bg-amber-400"
+                              title="草稿已修改"
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
+                        {s.addresses.slice(0, 2).join(", ")}
+                        {s.addresses.length > 2 ? ` +${s.addresses.length - 2}` : ""}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </aside>
+
+            {/* Right Main Site Editor */}
+            <main className="min-w-0 flex-1 bg-zinc-950/30">
+              {currentFile && currentFile.kind === "site" ? (
+                <SiteEditor
+                  file={currentFile}
+                  saving={saving}
+                  onSaveSiteView={saveSiteView}
+                  onSaveRaw={(raw) => saveRawFile(currentFile.path, raw)}
+                  onDeleteSite={() => deleteSiteFile(currentFile.path)}
+                  onDuplicateSite={() => {
+                    setCopySourcePath(currentFile.path)
+                    setNewSiteName(
+                      currentFile.path.replace(/^sites\//, "").replace(/\.caddy$/, "-copy")
+                    )
+                    setNewSiteAddrs("")
+                    setNewSiteOpen(true)
+                  }}
+                  onNotify={notify}
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+                  请从左侧选择要编辑的站点文件
+                </div>
+              )}
+            </main>
+          </>
+        )}
+
+        {nav === "global" && (
+          <main className="min-w-0 flex-1">
+            {currentFile && currentFile.kind === "main" ? (
+              <GlobalEditor
+                file={currentFile}
+                saving={saving}
+                onSaveGlobalView={saveGlobalView}
+                onSaveRaw={(raw) => saveRawFile("Caddyfile", raw)}
+                onNotify={notify}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+                正在加载主配置文件...
+              </div>
+            )}
+          </main>
+        )}
+
+        {nav === "plugins" && (
+          <main className="min-w-0 flex-1">
+            <PluginBuilderPage
+              onNotify={notify}
+              onRuntimeChanged={() => loadWorkspace()}
+            />
+          </main>
+        )}
+
+        {nav === "history" && (
+          <main className="min-w-0 flex-1">
+            <HistoryAndAuditPage
+              onRolledBack={() => loadWorkspace()}
+              onNotify={notify}
+            />
+          </main>
+        )}
+      </div>
+
+      {/* Create / Duplicate Site Dialog */}
+      <Dialog open={newSiteOpen} onOpenChange={setNewSiteOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{copySourcePath ? `复制站点 (${copySourcePath})` : "新增站点配置"}</DialogTitle>
+            <DialogDescription>
+              新站点文件将保存在草稿的 sites/*.caddy 目录下，经主配置 import sites/*.caddy 自动引入。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-xs">
+            <div>
+              <label className="mb-1 block text-zinc-300">站点文件名</label>
+              <Input
+                className="font-mono"
+                placeholder="例如 app.noy.asia（自动补全 .caddy）"
+                value={newSiteName}
+                onChange={(e) => setNewSiteName(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-zinc-300">
+                监听域名（逗号或空格分隔，可选）
+              </label>
+              <Input
+                className="font-mono"
+                placeholder="app.noy.asia, http://app.noy.asia"
+                value={newSiteAddrs}
+                onChange={(e) => setNewSiteAddrs(e.target.value)}
+              />
+            </div>
+            {!copySourcePath && (
+              <>
+                <div>
+                  <label className="mb-1 block text-zinc-300">初始模板类型</label>
+                  <select
+                    value={newSiteMode}
+                    onChange={(e) => {
+                      const m = e.target.value
+                      setNewSiteMode(m)
+                      if (m === "proxy") setNewSiteTarget("127.0.0.1:8080")
+                      else if (m === "redirect") setNewSiteTarget("https://noy.asia")
+                      else setNewSiteTarget(`/www/wwwroot/${newSiteName || "site"}`)
+                    }}
+                    className="h-8 w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-100"
+                  >
+                    <option value="proxy">反向代理站点 (bt_proxy)</option>
+                    <option value="static">静态文件目录站点 (root + fs)</option>
+                    <option value="spa">单页应用站点 (SPA try_files 回退)</option>
+                    <option value="redirect">HTTP 重定向站点 (redir)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-zinc-300">
+                    {newSiteMode === "proxy"
+                      ? "上游地址"
+                      : newSiteMode === "redirect"
+                        ? "重定向目标 URL"
+                        : "宿主机静态目录路径"}
+                  </label>
+                  <Input
+                    className="font-mono"
+                    value={newSiteTarget}
+                    onChange={(e) => setNewSiteTarget(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setNewSiteOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleCreateOrCopySite}>创建站点</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Publish & Validate Dialog */}
+      <PublishDialog
+        open={publishOpen}
+        onOpenChange={setPublishOpen}
+        draft={draft}
+        onPublished={async () => {
+          const ov = await loadWorkspace()
+          if (nav === "global") {
+            setCurrentFile(await api.getDraftFile("Caddyfile"))
+          } else if (selectedSitePath && ov) {
+            setCurrentFile(await api.getDraftFile(selectedSitePath))
+          }
+        }}
+        onJumpToFile={(path) => {
+          if (path === "Caddyfile") {
+            setNav("global")
+          } else {
+            setNav("sites")
+            setSelectedSitePath(path)
+          }
+        }}
+        onNotify={notify}
+      />
+    </div>
+  )
+}

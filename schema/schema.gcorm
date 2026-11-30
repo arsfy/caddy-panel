@@ -1,0 +1,122 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "gco-go"
+  output   = "./internal/db/gen"
+  package  = "db"
+}
+
+model AdminUser {
+  id                Int      @id @default(autoincrement())
+  username          String   @unique
+  passwordHash      String
+  secretFingerprint String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
+}
+
+model Session {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  tokenHash String   @unique
+  csrfToken String
+  ipAddress String
+  userAgent String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model DraftState {
+  id           Int      @id @default(autoincrement())
+  key          String   @unique
+  baseRevision Int
+  draftVersion Int
+  updatedBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+}
+
+model DraftFile {
+  id        Int      @id @default(autoincrement())
+  path      String   @unique
+  kind      String
+  content   String
+  disabled  Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Revision {
+  id             Int      @id @default(autoincrement())
+  revisionNumber Int      @unique
+  source         String
+  comment        String
+  filesJson      String
+  adaptedJson    String
+  caddyVersion   String
+  binarySha256   String
+  restarted      Boolean  @default(false)
+  isActive       Boolean  @default(false)
+  rollbackFrom   Int?
+  createdBy      String
+  createdAt      DateTime @default(now())
+}
+
+model RegistryCache {
+  id           Int      @id @default(autoincrement())
+  cacheKey     String   @unique
+  payloadJson  String
+  packageCount Int
+  etag         String?
+  fetchedAt    DateTime
+  updatedAt    DateTime @default(now()) @updatedAt
+}
+
+model CaddyBinary {
+  id               Int      @id @default(autoincrement())
+  binaryId         String   @unique
+  caddyVersion     String
+  requestedVersion String
+  pluginsJson      String
+  modulesJson      String
+  sha256           String
+  sizeBytes        Int
+  storagePath      String
+  source           String
+  isActive         Boolean  @default(false)
+  lastValidatedRev Int?
+  createdAt        DateTime @default(now())
+}
+
+model AsyncTask {
+  id           Int       @id @default(autoincrement())
+  taskId       String    @unique
+  taskType     String
+  status       String
+  paramsJson   String
+  resultJson   String?
+  logText      String
+  errorMessage String?
+  binaryId     String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdBy    String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  action     String
+  target     String
+  status     String
+  summary    String
+  detailJson String?
+  actor      String
+  ipAddress  String
+  createdAt  DateTime @default(now())
+}
