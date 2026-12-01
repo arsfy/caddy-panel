@@ -1,0 +1,43 @@
+name: Release
+
+# Push a tag like v1.2.0 to publish a release with install.sh and upgrade.sh
+# attached, so these URLs always point at the newest release:
+#   https://github.com/<owner>/<repo>/releases/latest/download/install.sh
+#   https://github.com/<owner>/<repo>/releases/latest/download/upgrade.sh
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint scripts
+        run: shellcheck -x script/install.sh script/upgrade.sh
+
+      - name: Pin scripts to this release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          for f in install.sh upgrade.sh; do
+            sed "s/^readonly DEFAULT_VERSION='latest'\$/readonly DEFAULT_VERSION='${TAG}'/" "script/$f" > "dist/$f"
+            grep -q "^readonly DEFAULT_VERSION='${TAG}'\$" "dist/$f" || { echo "failed to pin $f"; exit 1; }
+            chmod +x "dist/$f"
+          done
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/install.sh dist/upgrade.sh --clobber
+          else
+            gh release create "$TAG" dist/install.sh dist/upgrade.sh --verify-tag --generate-notes
+          fi
