@@ -22,6 +22,7 @@ import { Field, Input } from "@/components/ui/input"
 import {
   Badge,
   Callout,
+  ConfirmDialog,
   Dialog,
   DialogBody,
   DialogContent,
@@ -45,6 +46,9 @@ const REQUIRED_DEFAULTS = [
   { packagePath: "github.com/fvbommel/caddy-combine-ip-ranges", version: "" },
   { packagePath: "github.com/WeidiDeng/caddy-cloudflare-ip", version: "" },
 ]
+
+/** Inactive, non-bundled binaries can be deleted; the bundled baseline is kept as a fallback. */
+const isDeletable = (b: CaddyBinaryItem) => !b.isActive && b.source !== "bundled" && b.binaryId !== "base-default"
 
 const RUNNING = (t?: AsyncTaskItem | null) => !!t && (t.status === "pending" || t.status === "running")
 
@@ -98,6 +102,9 @@ export function PluginBuilderPage({
 
   const [binaries, setBinaries] = useState<CaddyBinaryItem[] | null>(null)
   const [binariesLoading, setBinariesLoading] = useState(false)
+  const [deleteTargets, setDeleteTargets] = useState<CaddyBinaryItem[] | null>(null)
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set())
+  const [deleteDone, setDeleteDone] = useState(0)
   const [activeTask, setActiveTask] = useState<AsyncTaskItem | null>(null)
   const [consoleOpen, setConsoleOpen] = useState(true)
   const logRef = useRef<HTMLPreElement>(null)
@@ -267,6 +274,42 @@ export function PluginBuilderPage({
   const packages = searchResult?.packages || []
   const selectedSet = useMemo(() => new Set(selectedPlugins.map((p) => p.packagePath)), [selectedPlugins])
   const taskRunning = RUNNING(activeTask)
+  const deletable = (binaries || []).filter(isDeletable)
+  const deletableBytes = deletable.reduce((n, b) => n + (b.sizeBytes || 0), 0)
+  const deleting = deletingIds.size > 0
+
+  const confirmDelete = async () => {
+    const targets = deleteTargets || []
+    if (targets.length === 0) return
+    setDeleteDone(0)
+    setDeletingIds(new Set(targets.map((b) => b.binaryId)))
+    let freed = 0
+    const failures: string[] = []
+    // Sequential: each delete takes the global operation lock on the server.
+    for (const bin of targets) {
+      try {
+        const res = await api.deleteBinary(bin.binaryId)
+        freed += res.freedBytes || 0
+        setBinaries((cur) => (cur || []).filter((b) => b.binaryId !== bin.binaryId))
+      } catch (err) {
+        failures.push(`${bin.binaryId}: ${err instanceof Error ? err.message : "delete failed"}`)
+      } finally {
+        setDeleteDone((n) => n + 1)
+        setDeletingIds((cur) => {
+          const next = new Set(cur)
+          next.delete(bin.binaryId)
+          return next
+        })
+      }
+    }
+    setDeleteTargets(null)
+    const okCount = targets.length - failures.length
+    if (okCount > 0) {
+      onNotify(`Deleted ${okCount} binar${okCount === 1 ? "y" : "ies"} · freed ${formatBytes(freed)}`)
+    }
+    for (const f of failures) onNotify(f, true)
+    void loadBinaries()
+  }
 
   return (
     <div className="flex h-full flex-col animate-fade-in">
@@ -597,9 +640,25 @@ export function PluginBuilderPage({
             title="Managed Caddy binaries"
             description="Candidate binaries are validated against the active config before switching; failed startups roll back automatically"
             actions={
-              <Button variant="outline" size="xs" loading={binariesLoading} onClick={loadBinaries}>
-                <RefreshCw /> Refresh
-              </Button>
+              <>
+                {deletable.length > 0 && (
+                  <Tooltip content="Delete every inactive build (the active and bundled binaries are kept)">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="text-zinc-400 hover:bg-red-500/10 hover:text-red-400"
+                      disabled={taskRunning || deleting}
+                      onClick={() => setDeleteTargets(deletable)}
+                    >
+                      <Trash2 /> Clean up {deletable.length} old build{deletable.length === 1 ? "" : "s"}
+                      <span className="text-zinc-500 tabular">{`· ${formatBytes(deletableBytes)}`}</span>
+                    </Button>
+                  </Tooltip>
+                )}
+                <Button variant="outline" size="xs" loading={binariesLoading} onClick={loadBinaries}>
+                  <RefreshCw /> Refresh
+                </Button>
+              </>
             }
             flush
             className="xl:col-span-2"
@@ -619,7 +678,7 @@ export function PluginBuilderPage({
                       <th className="w-36 px-3 py-2">SHA-256</th>
                       <th className="w-20 px-3 py-2 text-right">Size</th>
                       <th className="w-24 px-3 py-2">Created</th>
-                      <th className="w-40 px-3 py-2 text-right" />
+                      <th className="w-48 px-3 py-2 text-right" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/60">
@@ -629,8 +688,9 @@ export function PluginBuilderPage({
                         <tr
                           key={bin.binaryId}
                           className={cn(
-                            "transition-colors hover:bg-zinc-900/40",
-                            bin.isActive && "bg-emerald-500/[0.03]"
+                            "transition-[background-color,opacity] hover:bg-zinc-900/40",
+                            bin.isActive && "bg-emerald-500/[0.03]",
+                            deletingIds.has(bin.binaryId) && "pointer-events-none opacity-40"
                           )}
                         >
                           <td className="px-3 py-2">
@@ -706,21 +766,47 @@ export function PluginBuilderPage({
                               <span>{formatRelative(bin.createdAt)}</span>
                             </Tooltip>
                           </td>
-                          <td className="px-3 py-2 text-right">
-                            {bin.isActive ? (
-                              <Badge variant="emerald">
-                                <CheckCircle2 /> Active
-                              </Badge>
-                            ) : (
-                              <Button
-                                variant="secondary"
-                                size="xs"
-                                disabled={taskRunning}
-                                onClick={() => openSwitchDialog(bin)}
+                          <td className="px-3 py-2">
+                            <div className="flex items-center justify-end gap-1">
+                              {bin.isActive ? (
+                                <Badge variant="emerald">
+                                  <CheckCircle2 /> Active
+                                </Badge>
+                              ) : (
+                                <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  disabled={taskRunning || deleting}
+                                  onClick={() => openSwitchDialog(bin)}
+                                >
+                                  <ShieldCheck /> Validate & switch
+                                </Button>
+                              )}
+                              <Tooltip
+                                content={
+                                  bin.isActive
+                                    ? "The active binary cannot be deleted"
+                                    : !isDeletable(bin)
+                                      ? "The bundled baseline is kept as a fallback"
+                                      : "Delete this binary"
+                                }
                               >
-                                <ShieldCheck /> Validate & switch
-                              </Button>
-                            )}
+                                {/* span wrapper keeps the tooltip working on disabled buttons */}
+                                <span className="inline-flex">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label={`Delete ${bin.binaryId}`}
+                                    className="hover:bg-red-500/10 hover:text-red-400"
+                                    disabled={!isDeletable(bin) || taskRunning || deleting}
+                                    loading={deletingIds.has(bin.binaryId)}
+                                    onClick={() => setDeleteTargets([bin])}
+                                  >
+                                    <Trash2 />
+                                  </Button>
+                                </span>
+                              </Tooltip>
+                            </div>
                           </td>
                         </tr>
                       )
@@ -732,6 +818,49 @@ export function PluginBuilderPage({
           </Panel>
         </div>
       </div>
+
+      {/* Delete binaries confirmation */}
+      <ConfirmDialog
+        open={deleteTargets !== null}
+        onOpenChange={(o) => !o && !deleting && setDeleteTargets(null)}
+        icon={Trash2}
+        tone="red"
+        title={
+          deleteTargets?.length === 1
+            ? `Delete binary ${deleteTargets[0].binaryId}?`
+            : `Delete ${deleteTargets?.length ?? 0} old binaries?`
+        }
+        description="Removes the staged copy in the Caddy container and the builder artifact, then drops it from the registry. Configuration revisions are not affected. This cannot be undone — you can rebuild it later."
+        confirmLabel={
+          deleting
+            ? `Deleting ${Math.min(deleteDone + 1, deleteTargets?.length ?? 0)}/${deleteTargets?.length ?? 0}…`
+            : `Delete${(deleteTargets?.length ?? 0) > 1 ? ` ${deleteTargets?.length}` : ""} · ${formatBytes(
+                (deleteTargets || []).reduce((n, b) => n + (b.sizeBytes || 0), 0)
+              )}`
+        }
+        loading={deleting}
+        onConfirm={confirmDelete}
+      >
+        <div className="max-h-56 overflow-y-auto rounded-md border border-zinc-800">
+          {(deleteTargets || []).map((b) => {
+            const pluginCount = parsePlugins(b.pluginsJson).length
+            return (
+              <div
+                key={b.binaryId}
+                className="flex items-center gap-2 border-b border-zinc-900 px-2.5 py-1.5 text-[11px] last:border-b-0"
+              >
+                <Cpu className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                <span className="truncate font-mono text-zinc-200">{b.binaryId}</span>
+                <span className="font-mono text-emerald-400/80">{b.caddyVersion}</span>
+                <span className="text-zinc-600">
+                  {pluginCount} plugin{pluginCount === 1 ? "" : "s"} · {formatRelative(b.createdAt)}
+                </span>
+                <span className="ml-auto shrink-0 font-mono text-zinc-400 tabular">{formatBytes(b.sizeBytes)}</span>
+              </div>
+            )
+          })}
+        </div>
+      </ConfirmDialog>
 
       {/* Candidate binary validation & switch confirmation */}
       <Dialog open={Boolean(switchCandidate)} onOpenChange={(open) => !open && !switching && setSwitchCandidate(null)}>

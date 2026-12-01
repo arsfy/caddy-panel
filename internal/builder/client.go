@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -76,4 +77,28 @@ func (c *Client) GetJob(ctx context.Context, jobID string) (*BuildJobState, erro
 		return nil, err
 	}
 	return &st, nil
+}
+
+// DeleteArtifacts removes the build output directory for a finished job.
+func (c *Client) DeleteArtifacts(ctx context.Context, jobID string) error {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+"/v1/artifacts/"+url.PathEscape(jobID), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("builder request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var errObj struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(raw, &errObj) == nil && errObj.Error != "" {
+			return fmt.Errorf("%s", errObj.Error)
+		}
+		return fmt.Errorf("builder status %d: %s", resp.StatusCode, string(raw))
+	}
+	return nil
 }

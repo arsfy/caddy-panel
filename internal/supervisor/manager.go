@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -110,12 +111,12 @@ type SwitchBinaryRequest struct {
 }
 
 type SwitchBinaryResponse struct {
-	OK           bool                   `json:"ok"`
-	RolledBack   bool                   `json:"rolledBack,omitempty"`
-	BinaryMeta   *BinaryMetadata        `json:"binaryMeta,omitempty"`
-	Diagnostics  []caddyfile.Diagnostic `json:"diagnostics,omitempty"`
-	RawOutput    string                 `json:"rawOutput,omitempty"`
-	Error        string                 `json:"error,omitempty"`
+	OK          bool                   `json:"ok"`
+	RolledBack  bool                   `json:"rolledBack,omitempty"`
+	BinaryMeta  *BinaryMetadata        `json:"binaryMeta,omitempty"`
+	Diagnostics []caddyfile.Diagnostic `json:"diagnostics,omitempty"`
+	RawOutput   string                 `json:"rawOutput,omitempty"`
+	Error       string                 `json:"error,omitempty"`
 }
 
 type ManagerConfig struct {
@@ -1152,4 +1153,62 @@ func fileExists(path string) bool {
 	}
 	st, err := os.Stat(path)
 	return err == nil && !st.IsDir()
+}
+
+// reManagedBinaryID restricts binary IDs to a single safe path segment.
+var reManagedBinaryID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+
+// ProtectedBinaryID is the bundled baseline binary kept as a last-resort fallback.
+const ProtectedBinaryID = "base-default"
+
+type DeleteBinaryRequest struct {
+	BinaryID string `json:"binaryId"`
+}
+
+type DeleteBinaryResponse struct {
+	OK      bool   `json:"ok"`
+	Removed bool   `json:"removed"` // false when nothing was staged for this ID
+	Error   string `json:"error,omitempty"`
+}
+
+// DeleteBinary removes a staged binary from BinariesDir/<id>. The active binary
+// (and the binary of the running process) and the bundled baseline are refused.
+// Deleting an ID that was never staged succeeds with Removed=false.
+func (m *Manager) DeleteBinary(_ context.Context, req DeleteBinaryRequest) DeleteBinaryResponse {
+	id := req.BinaryID
+	if !reManagedBinaryID.MatchString(id) || strings.Contains(id, "..") {
+		return DeleteBinaryResponse{Error: fmt.Sprintf("invalid binary ID: %q", id)}
+	}
+	if id == ProtectedBinaryID {
+		return DeleteBinaryResponse{Error: "the bundled baseline binary cannot be deleted"}
+	}
+	dir := filepath.Join(m.cfg.BinariesDir, id)
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.active != nil {
+		if m.active.BinaryID == id || isWithinDir(m.active.BinaryPath, dir) {
+			return DeleteBinaryResponse{Error: "refusing to delete the active Caddy binary"}
+		}
+	}
+	if m.cmd != nil && m.cmd.Path != "" && isWithinDir(m.cmd.Path, dir) {
+		return DeleteBinaryResponse{Error: "refusing to delete the binary of the running Caddy process"}
+	}
+
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		return DeleteBinaryResponse{OK: true, Removed: false}
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return DeleteBinaryResponse{Error: fmt.Sprintf("remove %s: %v", dir, err)}
+	}
+	m.logger.Info("deleted staged caddy binary", "binaryId", id, "dir", dir)
+	return DeleteBinaryResponse{OK: true, Removed: true}
+}
+
+func isWithinDir(path, dir string) bool {
+	if path == "" {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(path))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -309,4 +310,27 @@ func fileSHA256AndSize(path string) (string, int64, error) {
 		return "", 0, err
 	}
 	return hex.EncodeToString(h.Sum(nil)), st.Size(), nil
+}
+
+// ErrJobInProgress is returned when deleting artifacts of a queued or running build.
+var ErrJobInProgress = errors.New("build job is still in progress")
+
+// DeleteArtifacts removes ArtifactsDir/<jobID> and forgets the in-memory job.
+// Missing artifacts are not an error, so the call is idempotent.
+func (w *Worker) DeleteArtifacts(jobID string) error {
+	if !reJobID.MatchString(jobID) {
+		return fmt.Errorf("invalid job ID: %q", jobID)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if st, ok := w.jobs[jobID]; ok && (st.Status == "queued" || st.Status == "running") {
+		return ErrJobInProgress
+	}
+	if w.cfg.ArtifactsDir != "" {
+		if err := os.RemoveAll(filepath.Join(w.cfg.ArtifactsDir, jobID)); err != nil {
+			return fmt.Errorf("remove artifacts: %w", err)
+		}
+	}
+	delete(w.jobs, jobID)
+	return nil
 }

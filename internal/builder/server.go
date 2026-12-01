@@ -2,6 +2,7 @@ package builder
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 )
 
@@ -15,6 +16,7 @@ func NewServer(worker *Worker) *http.ServeMux {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("POST /v1/builds", s.handleSubmit)
 	mux.HandleFunc("GET /v1/builds/{jobId}", s.handleGet)
+	mux.HandleFunc("DELETE /v1/artifacts/{jobId}", s.handleDeleteArtifacts)
 	return mux
 }
 
@@ -50,4 +52,16 @@ func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
+}
+
+func (s *Server) handleDeleteArtifacts(w http.ResponseWriter, r *http.Request) {
+	err := s.worker.DeleteArtifacts(r.PathValue("jobId"))
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	case errors.Is(err, ErrJobInProgress):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	}
 }

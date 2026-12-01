@@ -62,6 +62,7 @@ func (h *Handler) RegisterRoutes(e *echo.Echo) {
 	api.GET("/binaries", h.handleListBinaries)
 	api.POST("/binaries/:binaryId/validate", h.handleValidateBinary)
 	api.POST("/binaries/:binaryId/switch", h.handleSwitchBinary)
+	api.DELETE("/binaries/:binaryId", h.handleDeleteBinary)
 
 	// Tasks, Runtime & Audit Logs
 	api.GET("/tasks", h.handleListTasks)
@@ -356,6 +357,15 @@ func (h *Handler) handleSwitchBinary(c *echo.Context) error {
 		return respondErr(c, err)
 	}
 	return c.JSON(http.StatusAccepted, task)
+}
+
+func (h *Handler) handleDeleteBinary(c *echo.Context) error {
+	sc := auth.GetSession(c)
+	res, err := h.svc.DeleteBinary(c.Request().Context(), c.Param("binaryId"), sc.Username, c.RealIP())
+	if err != nil {
+		return respondErr(c, err)
+	}
+	return c.JSON(http.StatusOK, res)
 }
 
 func (h *Handler) handleListTasks(c *echo.Context) error {

@@ -115,3 +115,12 @@ func (c *Client) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) (*Sw
 	}
 	return &res, nil
 }
+
+// DeleteBinary removes a staged (non-active) binary from the managed binaries directory.
+func (c *Client) DeleteBinary(ctx context.Context, binaryID string) (*DeleteBinaryResponse, error) {
+	var res DeleteBinaryResponse
+	if err := c.doJSON(ctx, http.MethodPost, "/v1/delete-binary", DeleteBinaryRequest{BinaryID: binaryID}, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}

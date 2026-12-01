@@ -1713,6 +1713,89 @@ func (s *Service) ListBinaries(ctx context.Context) ([]model.CaddyBinary, error)
 		Do(ctx)
 }
 
+// DeleteBinaryResult reports what was removed for a deleted binary.
+type DeleteBinaryResult struct {
+	BinaryID      string `json:"binaryId"`
+	FreedBytes    int    `json:"freedBytes"`
+	RemovedStaged bool   `json:"removedStaged"`
+	RemovedBuild  bool   `json:"removedBuildArtifacts"`
+}
+
+// DeleteBinary removes an inactive, non-bundled Caddy binary: the staged copy in
+// the caddy container, the builder artifacts, and finally the registry row.
+// Each step is idempotent, so a failed call can safely be retried.
+func (s *Service) DeleteBinary(ctx context.Context, binaryID, actor, ip string) (*DeleteBinaryResult, error) {
+	bins, err := s.db.CaddyBinary.Query().Where(query.CaddyBinary.BinaryId.Equals(binaryID)).Take(1).Do(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(bins) == 0 {
+		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("Binary not found: %s", binaryID)}
+	}
+	bin := bins[0]
+	if bin.BinaryId == supervisor.ProtectedBinaryID || bin.Source == "bundled" {
+		return nil, &APIError{HTTPStatus: 400, Code: "BINARY_PROTECTED", Message: "The bundled baseline binary is kept as a fallback and cannot be deleted"}
+	}
+	if bin.IsActive {
+		return nil, &APIError{HTTPStatus: 409, Code: "BINARY_ACTIVE", Message: "The active Caddy binary cannot be deleted; switch to another binary first"}
+	}
+
+	release, conflict := s.cfg.OpLock.TryAcquire("binary-delete", actor, "")
+	if conflict != nil {
+		return nil, &APIError{
+			HTTPStatus: 409,
+			Code:       "OPERATION_LOCKED",
+			Message:    fmt.Sprintf("Operation %s is currently in progress; please wait until it completes", conflict.Operation),
+			Lock:       conflict,
+		}
+	}
+	defer release()
+
+	running, err := s.db.AsyncTask.Query().
+		Where(query.AsyncTask.BinaryId.Equals(&binaryID)).
+		Where(query.AsyncTask.Status.In("pending", "running")).
+		Take(1).
+		Do(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(running) > 0 {
+		return nil, &APIError{HTTPStatus: 409, Code: "BINARY_IN_USE", Message: fmt.Sprintf("Task %s is still using this binary", running[0].TaskId)}
+	}
+
+	res := &DeleteBinaryResult{BinaryID: binaryID}
+	fail := func(step string, err error) (*DeleteBinaryResult, error) {
+		msg := fmt.Sprintf("%s: %v", step, err)
+		s.recordAudit(ctx, "binary.delete", binaryID, "failed", msg, actor, ip)
+		return nil, &APIError{HTTPStatus: 502, Code: "BINARY_DELETE_FAILED", Message: msg + " (registry entry kept; safe to retry)"}
+	}
+
+	if s.cfg.Supervisor != nil {
+		if st, err := s.cfg.Supervisor.Status(ctx); err == nil && st.ActiveBinaryID == binaryID {
+			return nil, &APIError{HTTPStatus: 409, Code: "BINARY_ACTIVE", Message: "The supervisor reports this binary as active; refresh and switch to another binary first"}
+		}
+		dr, err := s.cfg.Supervisor.DeleteBinary(ctx, binaryID)
+		if err != nil {
+			return fail("Failed to remove staged binary", err)
+		}
+		res.RemovedStaged = dr.Removed
+	}
+	if s.cfg.Builder != nil && bin.Source != "bundled" {
+		if err := s.cfg.Builder.DeleteArtifacts(ctx, binaryID); err != nil {
+			return fail("Failed to remove build artifacts", err)
+		}
+		res.RemovedBuild = true
+	}
+
+	if _, err := s.db.CaddyBinary.Delete().Where(query.CaddyBinary.Id.Equals(bin.Id)).Do(ctx); err != nil {
+		return nil, err
+	}
+	res.FreedBytes = bin.SizeBytes
+	s.recordAudit(ctx, "binary.delete", binaryID, "success",
+		fmt.Sprintf("Deleted Caddy binary %s (%s, %d bytes)", binaryID, bin.CaddyVersion, bin.SizeBytes), actor, ip)
+	return res, nil
+}
+
 func (s *Service) ValidateCandidateBinary(ctx context.Context, binaryID string) (*supervisor.SwitchBinaryResponse, error) {
 	bins, err := s.db.CaddyBinary.Query().
 		Where(query.CaddyBinary.BinaryId.Equals(binaryID)).

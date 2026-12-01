@@ -28,6 +28,7 @@ func NewServer(mgr *Manager, socketPath string) *Server {
 	mux.HandleFunc("POST /v1/validate", s.handleValidate)
 	mux.HandleFunc("POST /v1/apply-config", s.handleApplyConfig)
 	mux.HandleFunc("POST /v1/switch-binary", s.handleSwitchBinary)
+	mux.HandleFunc("POST /v1/delete-binary", s.handleDeleteBinary)
 
 	s.httpServer = &http.Server{
 		Handler: mux,
@@ -112,5 +113,19 @@ func (s *Server) handleSwitchBinary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := s.mgr.SwitchBinary(r.Context(), req)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleDeleteBinary(w http.ResponseWriter, r *http.Request) {
+	var req DeleteBinaryRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	res := s.mgr.DeleteBinary(r.Context(), req)
+	if !res.OK {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": res.Error})
+		return
+	}
 	writeJSON(w, http.StatusOK, res)
 }

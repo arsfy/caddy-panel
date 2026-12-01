@@ -2,6 +2,7 @@ import type {
   AsyncTaskItem,
   AuditLogItem,
   CaddyBinaryItem,
+  DeleteBinaryResult,
   Diagnostic,
   DraftOverview,
   FileDetailResponse,
@@ -229,6 +230,11 @@ export const api = {
     request<AsyncTaskItem>(`/binaries/${encodeURIComponent(binaryId)}/switch`, {
       method: "POST",
       body: JSON.stringify({ confirm }),
+    }),
+
+  deleteBinary: (binaryId: string) =>
+    request<DeleteBinaryResult>(`/binaries/${encodeURIComponent(binaryId)}`, {
+      method: "DELETE",
     }),
 
   listTasks: () => request<{ tasks: AsyncTaskItem[] }>("/tasks"),

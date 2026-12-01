@@ -281,6 +281,14 @@ export interface CaddyBinaryItem {
   createdAt: string
 }
 
+export interface DeleteBinaryResult {
+  binaryId: string
+  freedBytes: number
+  /** A staged copy existed in the Caddy container and was removed. */
+  removedStaged: boolean
+  removedBuildArtifacts: boolean
+}
+
 export interface AsyncTaskItem {
   id: number
   taskId: string
