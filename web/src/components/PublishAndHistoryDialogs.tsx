@@ -161,7 +161,7 @@ export function PublishDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !publishing && onOpenChange(o)}>
       <DialogContent className="max-w-5xl">
-        <DialogHeader icon={UploadCloud} tone="emerald">
+        <DialogHeader tone="emerald">
           <DialogTitle>Validate & publish configuration</DialogTitle>
           <DialogDescription>
             Runs <code className="text-zinc-300">adapt</code> + <code className="text-zinc-300">validate</code> with the

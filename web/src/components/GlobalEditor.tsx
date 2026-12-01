@@ -252,33 +252,36 @@ export function GlobalEditor({
                   flush
                 >
                   {gv.servers.enabled ? (
-                    <div className="grid grid-cols-1 gap-3 p-3 md:grid-cols-[220px_1fr] animate-fade-in">
-                      <Field label="Source mode" code="trusted_proxies">
-                        <Select
-                          value={gv.servers.trustedMode || "combine"}
-                          onChange={(e) => updateGv({ servers: { ...gv.servers, trustedMode: e.target.value } })}
-                        >
-                          <option value="combine">combine (Cloudflare + static)</option>
-                          <option value="cloudflare">Cloudflare IPs only</option>
-                          <option value="static">Static ranges only</option>
-                          <option value="none">Disable trusted_proxies</option>
-                        </Select>
-                      </Field>
+                    <div className="space-y-3 p-3 animate-fade-in">
+                      <div className="flex flex-col gap-3 md:flex-row md:items-start">
+                        <Field label="Source mode" code="trusted_proxies" className="md:w-[220px] md:shrink-0">
+                          <Select
+                            value={gv.servers.trustedMode || "combine"}
+                            onChange={(e) => updateGv({ servers: { ...gv.servers, trustedMode: e.target.value } })}
+                          >
+                            <option value="combine">combine (Cloudflare + static)</option>
+                            <option value="cloudflare">Cloudflare IPs only</option>
+                            <option value="static">Static ranges only</option>
+                            <option value="none">Disable trusted_proxies</option>
+                          </Select>
+                        </Field>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[auto_1fr]">
                         {gv.servers.trustedMode === "combine" && (
-                          <label className="flex h-7 items-center gap-2 self-end text-[11.5px] text-zinc-300 cursor-pointer">
-                            <Switch
-                              checked={Boolean(gv.servers.useCloudflare)}
-                              onCheckedChange={(useCloudflare) =>
-                                updateGv({ servers: { ...gv.servers, useCloudflare } })
-                              }
-                            />
-                            Include Cloudflare ranges
-                          </label>
+                          <Field label="Cloudflare ranges" className="md:shrink-0">
+                            <label className="flex h-7 items-center gap-2 text-[11.5px] text-zinc-300 cursor-pointer">
+                              <Switch
+                                checked={Boolean(gv.servers.useCloudflare)}
+                                onCheckedChange={(useCloudflare) =>
+                                  updateGv({ servers: { ...gv.servers, useCloudflare } })
+                                }
+                              />
+                              Include
+                            </label>
+                          </Field>
                         )}
+
                         {(gv.servers.trustedMode === "combine" || gv.servers.trustedMode === "static") && (
-                          <Field label="Static trusted ranges" hint="Space-separated">
+                          <Field label="Static trusted ranges" hint="Space-separated" className="md:flex-1">
                             <WordsInput
                               className="font-mono"
                               placeholder="private_ranges 127.0.0.1/8"
@@ -293,7 +296,6 @@ export function GlobalEditor({
                         label="Client IP header priority"
                         code="client_ip_headers"
                         hint="Space-separated, highest priority first"
-                        className="md:col-span-2"
                       >
                         <WordsInput
                           className="font-mono"
