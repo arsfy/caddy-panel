@@ -1,4 +1,4 @@
-import { Globe, Plus, Search, X } from "lucide-react"
+import { ArrowDownUp, Globe, Plus, Search, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,6 +16,7 @@ export function SiteList({
   selectedPath,
   onSelect,
   onNew,
+  onTransfer,
 }: {
   sites: SiteSummary[]
   deletedPaths: string[]
@@ -23,6 +24,8 @@ export function SiteList({
   selectedPath: string
   onSelect: (path: string) => void
   onNew: () => void
+  /** Open the import / export dialog. */
+  onTransfer?: () => void
 }) {
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<Filter>("all")
@@ -65,9 +68,18 @@ export function SiteList({
           <span className="text-[11.5px] font-semibold text-zinc-200">
             Site files <span className="font-normal text-zinc-500 tabular">{sites.length}</span>
           </span>
-          <Button size="xs" onClick={onNew}>
-            <Plus /> New site
-          </Button>
+          <span className="flex items-center gap-1">
+            {onTransfer && (
+              <Tooltip content="Import / export all site configs">
+                <Button size="icon-xs" variant="ghost" aria-label="Import / export configuration" onClick={onTransfer}>
+                  <ArrowDownUp />
+                </Button>
+              </Tooltip>
+            )}
+            <Button size="xs" onClick={onNew}>
+              <Plus /> New site
+            </Button>
+          </span>
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />

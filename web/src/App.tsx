@@ -1,6 +1,7 @@
 import {
   Activity,
   AlertTriangle,
+  ArrowDownUp,
   Boxes,
   ChevronRight,
   Command as CommandIcon,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type Command, CommandPalette } from "@/components/CommandPalette"
+import { ConfigTransferDialog, type TransferTab } from "@/components/ConfigTransferDialog"
 import { GlobalEditor } from "@/components/GlobalEditor"
 import { LoginScreen } from "@/components/LoginScreen"
 import { NewSiteDialog } from "@/components/NewSiteDialog"
@@ -183,6 +185,7 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
+  const [transfer, setTransfer] = useState<{ open: boolean; tab: TransferTab }>({ open: false, tab: "export" })
   const [newSite, setNewSite] = useState<{ open: boolean; copySourcePath: string; initialName: string }>({
     open: false,
     copySourcePath: "",
@@ -397,6 +400,12 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
     }
   }
 
+  // Imports change the draft version, so resolve unsaved editor edits first.
+  const openTransfer = useCallback(
+    (tab: TransferTab = "export") => guard(() => setTransfer({ open: true, tab })),
+    [guard]
+  )
+
   const openNewSite = useCallback(
     () => guard(() => setNewSite({ open: true, copySourcePath: "", initialName: "" })),
     [guard]
@@ -439,6 +448,24 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
       },
       { id: "act-new", group: "Actions", label: "Create new site", icon: Plus, keywords: "add", run: openNewSite },
       {
+        id: "act-export",
+        group: "Actions",
+        label: "Export configuration",
+        hint: ".zip / .tar.gz",
+        icon: ArrowDownUp,
+        keywords: "backup download archive sites caddyfile",
+        run: () => openTransfer("export"),
+      },
+      {
+        id: "act-import",
+        group: "Actions",
+        label: "Import configuration",
+        hint: "into draft",
+        icon: ArrowDownUp,
+        keywords: "restore upload archive sites caddyfile migrate",
+        run: () => openTransfer("import"),
+      },
+      {
         id: "act-sidebar",
         group: "Actions",
         label: collapsed ? "Expand sidebar" : "Collapse sidebar",
@@ -469,7 +496,7 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
       })
     }
     return list
-  }, [draft, collapsed, setNav, openSite, openNewSite, handleLogout])
+  }, [draft, collapsed, setNav, openSite, openNewSite, openTransfer, handleLogout])
 
   /* --------------------------------- render -------------------------------- */
 
@@ -601,6 +628,7 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
                   selectedPath={selectedSitePath}
                   onSelect={(p) => p !== selectedSitePath && openSite(p)}
                   onNew={openNewSite}
+                  onTransfer={() => openTransfer("export")}
                 />
                 <main className="min-w-0 flex-1">
                   {!selectedSitePath && !workspaceLoading ? (
@@ -691,6 +719,23 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
       <StatusBar runtime={runtime} draft={draft} online={online} />
 
       {/* Dialogs */}
+      <ConfigTransferDialog
+        open={transfer.open}
+        defaultTab={transfer.tab}
+        onOpenChange={(open) => setTransfer((t) => ({ ...t, open }))}
+        draft={draft}
+        onNotify={notify}
+        onImported={async (ov) => {
+          setDraft(ov)
+          setEditorDirty(false)
+          await loadWorkspace()
+          // Reload the open editor; its file may have been replaced or deleted.
+          if (targetPath && (targetPath === "Caddyfile" || ov.sites?.some((s) => s.path === targetPath))) {
+            setCurrentFile(await api.getDraftFile(targetPath))
+          }
+        }}
+      />
+
       <NewSiteDialog
         open={newSite.open}
         onOpenChange={(open) => setNewSite((s) => ({ ...s, open }))}

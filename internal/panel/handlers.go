@@ -3,6 +3,8 @@ package panel
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -49,6 +51,11 @@ func (h *Handler) RegisterRoutes(e *echo.Echo) {
 	api.GET("/host-directories", h.handleHostDirectories)
 	api.POST("/draft/reset", h.handleResetDraft)
 	api.POST("/draft/validate", h.handleValidateDraft)
+
+	// Configuration import / export (whole workspace)
+	api.GET("/export", h.handleExport)
+	api.POST("/import/preview", h.handleImportPreview)
+	api.POST("/import/apply", h.handleImportApply)
 
 	// Publish, History & Rollback
 	api.POST("/publish", h.handlePublish)
@@ -276,6 +283,87 @@ func (h *Handler) handleListRevisions(c *echo.Context) error {
 		return respondErr(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]any{"revisions": revs})
+}
+
+func (h *Handler) handleExport(c *echo.Context) error {
+	req := ExportRequest{Source: c.QueryParam("source"), Format: c.QueryParam("format")}
+	if v := c.QueryParam("revision"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid revision number"})
+		}
+		req.Revision = n
+	}
+	sc := auth.GetSession(c)
+	res, err := h.svc.Export(c.Request().Context(), req, sc.Username, c.RealIP())
+	if err != nil {
+		return respondErr(c, err)
+	}
+	c.Response().Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", res.FileName))
+	c.Response().Header().Set("X-Export-File-Count", strconv.Itoa(res.FileCount))
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.Blob(http.StatusOK, res.ContentType, res.Data)
+}
+
+// readImportUpload reads the multipart "file" field (bounded) and import options.
+func readImportUpload(c *echo.Context) (string, []byte, ImportOptions, error) {
+	r := c.Request()
+	r.Body = http.MaxBytesReader(c.Response(), r.Body, MaxImportUploadBytes+(1<<20))
+	opts := ImportOptions{
+		Mode:        c.FormValue("mode"),
+		IncludeMain: c.FormValue("includeMain") == "true",
+	}
+	fh, err := c.FormFile("file")
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return "", nil, opts, &APIError{HTTPStatus: 413, Code: "UPLOAD_TOO_LARGE", Message: fmt.Sprintf("Upload exceeds %d MiB", MaxImportUploadBytes>>20)}
+		}
+		return "", nil, opts, &APIError{HTTPStatus: 400, Code: "MISSING_FILE", Message: "Attach a file in the \"file\" field"}
+	}
+	if fh.Size > MaxImportUploadBytes {
+		return "", nil, opts, &APIError{HTTPStatus: 413, Code: "UPLOAD_TOO_LARGE", Message: fmt.Sprintf("Upload exceeds %d MiB", MaxImportUploadBytes>>20)}
+	}
+	f, err := fh.Open()
+	if err != nil {
+		return "", nil, opts, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxImportUploadBytes+1))
+	if err != nil {
+		return "", nil, opts, err
+	}
+	return filepath.Base(fh.Filename), data, opts, nil
+}
+
+func (h *Handler) handleImportPreview(c *echo.Context) error {
+	name, data, opts, err := readImportUpload(c)
+	if err != nil {
+		return respondErr(c, err)
+	}
+	res, err := h.svc.PreviewImport(c.Request().Context(), name, data, opts)
+	if err != nil {
+		return respondErr(c, err)
+	}
+	return c.JSON(http.StatusOK, res)
+}
+
+func (h *Handler) handleImportApply(c *echo.Context) error {
+	name, data, opts, err := readImportUpload(c)
+	if err != nil {
+		return respondErr(c, err)
+	}
+	baseRev, err1 := strconv.Atoi(c.FormValue("baseRevision"))
+	draftVer, err2 := strconv.Atoi(c.FormValue("draftVersion"))
+	if err1 != nil || err2 != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"message": "baseRevision and draftVersion are required"})
+	}
+	sc := auth.GetSession(c)
+	res, err := h.svc.ApplyImport(c.Request().Context(), name, data, opts, baseRev, draftVer, sc.Username, c.RealIP())
+	if err != nil {
+		return respondErr(c, err)
+	}
+	return c.JSON(http.StatusOK, res)
 }
 
 func (h *Handler) handleGetRevision(c *echo.Context) error {

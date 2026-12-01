@@ -5,11 +5,16 @@ import type {
   DeleteBinaryResult,
   Diagnostic,
   DraftOverview,
+  ExportFormat,
+  ExportSource,
   FileDetailResponse,
   FileDiff,
   GlobalFileView,
   HostDirectory,
   HostDirectoryListing,
+  ImportApplyResult,
+  ImportOptions,
+  ImportPreview,
   LogRollChange,
   PluginSearchResult,
   ReverseProxyView,
@@ -74,7 +79,8 @@ async function request<T>(path: string, init: RequestInit = {}, opts: { silent?:
 
 async function doRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers || {})
-  if (init.body && !headers.has("Content-Type")) {
+  // Let the browser set the multipart boundary for FormData bodies.
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json")
   }
   if (csrfToken && init.method && init.method !== "GET") {
@@ -101,6 +107,53 @@ async function doRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiClientError(resp.status, data)
   }
   return data as unknown as T
+}
+
+/** Download an attachment (bounded by the global progress indicator). */
+async function download(path: string): Promise<{ blob: Blob; fileName: string; fileCount: number }> {
+  setInflight(1)
+  try {
+    const resp = await fetch(`/api/v1${path}`, { credentials: "same-origin" })
+    if (!resp.ok) {
+      let data: Record<string, unknown> = {}
+      try {
+        data = await resp.json()
+      } catch {
+        data = { message: `Download failed (${resp.status})` }
+      }
+      throw new ApiClientError(resp.status, data)
+    }
+    const disposition = resp.headers.get("Content-Disposition") || ""
+    const fileName = /filename="?([^";]+)"?/.exec(disposition)?.[1] || "caddy-panel-export"
+    return {
+      blob: await resp.blob(),
+      fileName,
+      fileCount: Number(resp.headers.get("X-Export-File-Count") || 0),
+    }
+  } finally {
+    setInflight(-1)
+  }
+}
+
+/** Trigger a browser download for a Blob. */
+export function saveBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = fileName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+function importForm(file: File, opts: ImportOptions, extra: Record<string, string> = {}) {
+  const fd = new FormData()
+  fd.append("file", file)
+  fd.append("mode", opts.mode)
+  fd.append("includeMain", String(opts.includeMain))
+  for (const [k, v] of Object.entries(extra)) fd.append(k, v)
+  return fd
 }
 
 export const api = {
@@ -235,6 +288,21 @@ export const api = {
   deleteBinary: (binaryId: string) =>
     request<DeleteBinaryResult>(`/binaries/${encodeURIComponent(binaryId)}`, {
       method: "DELETE",
+    }),
+
+  exportConfig: (params: { source: ExportSource; revision?: number; format: ExportFormat }) => {
+    const q = new URLSearchParams({ source: params.source, format: params.format })
+    if (params.source === "revision" && params.revision) q.set("revision", String(params.revision))
+    return download(`/export?${q}`)
+  },
+
+  importPreview: (file: File, opts: ImportOptions) =>
+    request<ImportPreview>("/import/preview", { method: "POST", body: importForm(file, opts) }),
+
+  importApply: (file: File, opts: ImportOptions, baseRevision: number, draftVersion: number) =>
+    request<ImportApplyResult>("/import/apply", {
+      method: "POST",
+      body: importForm(file, opts, { baseRevision: String(baseRevision), draftVersion: String(draftVersion) }),
     }),
 
   listTasks: () => request<{ tasks: AsyncTaskItem[] }>("/tasks"),

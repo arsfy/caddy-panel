@@ -352,3 +352,50 @@ export type HostDirectoryListing = {
   roots: { path: string; managed: boolean }[]
   names: string[]
 }
+
+export type ExportSource = "draft" | "active" | "revision"
+export type ExportFormat = "zip" | "tar.gz"
+
+export interface ImportOptions {
+  mode: "merge" | "replace"
+  includeMain: boolean
+}
+
+export interface ImportFilePlan {
+  path: string
+  kind: "main" | "site"
+  status: "added" | "modified" | "unchanged" | "deleted" | "ignored"
+  disabled?: boolean
+  addresses?: string[]
+  parseError?: string
+  note?: string
+  diff: FileDiff
+}
+
+export interface ImportPreview {
+  mode: ImportOptions["mode"]
+  includeMain: boolean
+  hasMain: boolean
+  manifest?: {
+    source: string
+    revision?: number
+    draftVersion?: number
+    exportedAt: string
+    exportedBy: string
+  }
+  files: ImportFilePlan[]
+  skipped: { name: string; reason: string }[]
+  warnings: string[]
+  added: number
+  modified: number
+  deleted: number
+  unchanged: number
+  hasChanges: boolean
+  baseRevision: number
+  draftVersion: number
+}
+
+export interface ImportApplyResult {
+  preview: ImportPreview
+  draft: DraftOverview
+}
