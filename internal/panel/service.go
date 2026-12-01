@@ -270,7 +270,7 @@ func (s *Service) Bootstrap(ctx context.Context) error {
 			Set(
 				query.Revision.RevisionNumber.Set(1),
 				query.Revision.Source.Set("import"),
-				query.Revision.Comment.Set(fmt.Sprintf("初始导入 Caddyfile 与 %d 个站点配置文件", len(seedFiles)-1)),
+				query.Revision.Comment.Set(fmt.Sprintf("Initial import of Caddyfile and %d site configuration file(s)", len(seedFiles)-1)),
 				query.Revision.FilesJson.Set(string(filesJSON)),
 				query.Revision.AdaptedJson.Set(adaptedJSON),
 				query.Revision.CaddyVersion.Set(caddyVer),
@@ -316,7 +316,7 @@ func (s *Service) Bootstrap(ctx context.Context) error {
 				query.AuditLog.Action.Set("config.import"),
 				query.AuditLog.Target.Set("workspace"),
 				query.AuditLog.Status.Set("success"),
-				query.AuditLog.Summary.Set(fmt.Sprintf("导入主配置 Caddyfile 及 %d 个站点文件", len(seedFiles)-1)),
+				query.AuditLog.Summary.Set(fmt.Sprintf("Imported main Caddyfile and %d site file(s)", len(seedFiles)-1)),
 				query.AuditLog.Actor.Set("system"),
 				query.AuditLog.IpAddress.Set("127.0.0.1"),
 			).
@@ -530,7 +530,7 @@ func (s *Service) GetDraftFile(ctx context.Context, path string) (*FileDetailRes
 		return nil, err
 	}
 	if len(rows) == 0 {
-		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("文件不存在: %s", path)}
+		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("File not found: %s", path)}
 	}
 	df := rows[0]
 	activeRaw := ""
@@ -643,7 +643,7 @@ func (s *Service) SaveDraft(ctx context.Context, req SaveDraftRequest, actor, ip
 		return nil, &APIError{
 			HTTPStatus: 409,
 			Code:       "STALE_DRAFT",
-			Message:    "草稿版本或基准修订已过期（可能存在并发修改或版本回滚），请刷新或同步后再保存",
+			Message:    "Draft version or base revision is out of date (due to concurrent edits or a revision rollback); please refresh or sync before saving",
 			Conflict: map[string]any{
 				"expectedBaseRevision": ds.BaseRevision,
 				"activeRevision":       activeRev.RevisionNumber,
@@ -718,7 +718,7 @@ func (s *Service) SaveDraft(ctx context.Context, req SaveDraftRequest, actor, ip
 	for _, dp := range req.DeletePaths {
 		p := normalizeConfigPath(dp)
 		if p == "Caddyfile" {
-			return nil, &APIError{HTTPStatus: 400, Code: "FORBIDDEN_DELETE", Message: "主配置文件 Caddyfile 不可删除"}
+			return nil, &APIError{HTTPStatus: 400, Code: "FORBIDDEN_DELETE", Message: "Main Caddyfile cannot be deleted"}
 		}
 	}
 
@@ -776,7 +776,7 @@ func (s *Service) SaveDraft(ctx context.Context, req SaveDraftRequest, actor, ip
 				query.AuditLog.Action.Set("draft.save"),
 				query.AuditLog.Target.Set("workspace"),
 				query.AuditLog.Status.Set("success"),
-				query.AuditLog.Summary.Set(fmt.Sprintf("保存草稿 v%d（更新 %d 个文件，删除 %d 个文件）", newVersion, len(prepared), len(req.DeletePaths))),
+				query.AuditLog.Summary.Set(fmt.Sprintf("Saved draft v%d (updated %d file(s), deleted %d file(s))", newVersion, len(prepared), len(req.DeletePaths))),
 				query.AuditLog.Actor.Set(actor),
 				query.AuditLog.IpAddress.Set(ip),
 			).
@@ -806,21 +806,21 @@ func (s *Service) CreateOrDuplicateSite(ctx context.Context, req CreateSiteReque
 		return nil, err
 	}
 	if len(existing) > 0 {
-		return nil, &APIError{HTTPStatus: 409, Code: "SITE_EXISTS", Message: fmt.Sprintf("站点文件已存在: %s", targetPath)}
+		return nil, &APIError{HTTPStatus: 409, Code: "SITE_EXISTS", Message: fmt.Sprintf("Site file already exists: %s", targetPath)}
 	}
 
 	fileSite := req.CopyFromPath == "" && (req.Mode == "static" || req.Mode == "spa")
 	if req.HostDirectory != nil && (!fileSite || req.RootPath != "") {
-		return nil, &APIError{HTTPStatus: 400, Code: "INVALID_HOST_DIRECTORY", Message: "宿主机目录适用于静态站点或 SPA，并由 Agent 设置容器路径"}
+		return nil, &APIError{HTTPStatus: 400, Code: "INVALID_HOST_DIRECTORY", Message: "Host directories apply only to static or SPA sites where the container path is managed by the host agent"}
 	}
 	baseName := strings.TrimSuffix(name, ".caddy")
 	if req.HostDirectory != nil || (s.cfg.HostAgent != nil && fileSite && req.RootPath == "") {
 		if s.cfg.HostAgent == nil {
-			return nil, &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "未配置宿主机 Agent"}
+			return nil, &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "Host agent is not configured"}
 		}
 		release, conflict := s.cfg.OpLock.TryAcquire("site-directory", actor, "")
 		if release == nil {
-			return nil, &APIError{HTTPStatus: 423, Code: "OPERATION_LOCKED", Message: "请等待当前操作完成", Lock: conflict}
+			return nil, &APIError{HTTPStatus: 423, Code: "OPERATION_LOCKED", Message: "Please wait for the current operation to finish", Lock: conflict}
 		}
 		defer release()
 
@@ -829,7 +829,7 @@ func (s *Service) CreateOrDuplicateSite(ctx context.Context, req CreateSiteReque
 			return nil, err
 		}
 		if overview.IsStale || overview.BaseRevision != req.BaseRevision || overview.DraftVersion != req.DraftVersion {
-			return nil, &APIError{HTTPStatus: 409, Code: "STALE_DRAFT", Message: "草稿已更新，请刷新后再创建站点"}
+			return nil, &APIError{HTTPStatus: 409, Code: "STALE_DRAFT", Message: "Draft has been updated; please refresh before creating a site"}
 		}
 
 		// Keep the operation lock until the agent finishes a possible container recreation.
@@ -847,7 +847,7 @@ func (s *Service) CreateOrDuplicateSite(ctx context.Context, req CreateSiteReque
 		srcPath := normalizeConfigPath(req.CopyFromPath)
 		srcRows, err := s.db.DraftFile.Query().Where(query.DraftFile.Path.Equals(srcPath)).Take(1).Do(ctx)
 		if err != nil || len(srcRows) == 0 {
-			return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("复制源站点不存在: %s", srcPath)}
+			return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("Source site file not found: %s", srcPath)}
 		}
 		content = srcRows[0].Content
 		if len(req.Addresses) > 0 {
@@ -964,7 +964,7 @@ func (s *Service) ResetDraft(ctx context.Context, actor, ip string) (*DraftOverv
 				query.AuditLog.Action.Set("draft.reset"),
 				query.AuditLog.Target.Set("workspace"),
 				query.AuditLog.Status.Set("success"),
-				query.AuditLog.Summary.Set(fmt.Sprintf("重置草稿至当前生效修订 #%d", activeRev.RevisionNumber)),
+				query.AuditLog.Summary.Set(fmt.Sprintf("Reset draft to active revision #%d", activeRev.RevisionNumber)),
 				query.AuditLog.Actor.Set(actor),
 				query.AuditLog.IpAddress.Set(ip),
 			).
@@ -1054,11 +1054,11 @@ func (s *Service) validateFileSet(
 func (s *Service) Publish(ctx context.Context, req PublishRequest, actor, ip string) (*model.Revision, error) {
 	release, conflict := s.cfg.OpLock.TryAcquire("publish", actor, "")
 	if conflict != nil {
-		s.recordAudit(ctx, "config.publish", "workspace", "conflict", "发布被拒绝：存在进行中的互斥操作", actor, ip)
+		s.recordAudit(ctx, "config.publish", "workspace", "conflict", "Publish rejected: mutually exclusive operation in progress", actor, ip)
 		return nil, &APIError{
 			HTTPStatus: 409,
 			Code:       "OPERATION_LOCKED",
-			Message:    fmt.Sprintf("当前正在执行 %s 操作，请等待完成后再试", conflict.Operation),
+			Message:    fmt.Sprintf("Operation %s is currently in progress; please wait until it completes", conflict.Operation),
 			Lock:       conflict,
 		}
 	}
@@ -1074,11 +1074,11 @@ func (s *Service) Publish(ctx context.Context, req PublishRequest, actor, ip str
 	}
 
 	if req.BaseRevision != activeRev.RevisionNumber || ds.BaseRevision != activeRev.RevisionNumber || req.DraftVersion != ds.DraftVersion {
-		s.recordAudit(ctx, "config.publish", "workspace", "conflict", "发布被拒绝：草稿基准版本已过期", actor, ip)
+		s.recordAudit(ctx, "config.publish", "workspace", "conflict", "Publish rejected: draft base revision is stale", actor, ip)
 		return nil, &APIError{
 			HTTPStatus: 409,
 			Code:       "STALE_DRAFT",
-			Message:    "草稿基于旧版本配置或已被其他会话更新，请先处理冲突后再发布",
+			Message:    "Draft is based on an outdated revision or was modified by another session; please resolve conflicts before publishing",
 			Conflict: map[string]any{
 				"activeRevision":       activeRev.RevisionNumber,
 				"draftBaseRevision":    ds.BaseRevision,
@@ -1095,7 +1095,7 @@ func (s *Service) Publish(ctx context.Context, req PublishRequest, actor, ip str
 		return nil, err
 	}
 	if !valReport.Valid {
-		msg := "配置未通过 Caddy adapt/validate 校验"
+		msg := "Configuration failed Caddy adapt/validate check"
 		if len(valReport.Diagnostics) > 0 {
 			msg = valReport.Diagnostics[0].Message
 		}
@@ -1112,7 +1112,7 @@ func (s *Service) Publish(ctx context.Context, req PublishRequest, actor, ip str
 		return nil, &APIError{
 			HTTPStatus: 409,
 			Code:       "RESTART_CONFIRMATION_REQUIRED",
-			Message:    "检测到同一路径的日志滚动参数发生变更，需重启 Caddy 子进程后方能生效，请确认后继续发布",
+			Message:    "Log rotation parameters changed for an existing log file path; please confirm restarting the Caddy subprocess to continue publishing",
 			Validation: valReport,
 			LogChanges: valReport.LogRollChanges,
 		}
@@ -1168,7 +1168,7 @@ func (s *Service) Publish(ctx context.Context, req PublishRequest, actor, ip str
 	snapJSON, _ := json.Marshal(candidateSnap)
 	comment := strings.TrimSpace(req.Comment)
 	if comment == "" {
-		comment = fmt.Sprintf("发布配置修订 #%d", nextRevNum)
+		comment = fmt.Sprintf("Published configuration revision #%d", nextRevNum)
 	}
 
 	var createdRev *model.Revision
@@ -1250,7 +1250,7 @@ func (s *Service) GetRevisionDetail(ctx context.Context, revNum int) (map[string
 		return nil, err
 	}
 	if len(rows) == 0 {
-		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("修订 #%d 不存在", revNum)}
+		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("Revision #%d not found", revNum)}
 	}
 	target := rows[0]
 	var targetFiles []SnapshotFile
@@ -1280,11 +1280,11 @@ func (s *Service) GetRevisionDetail(ctx context.Context, revNum int) (map[string
 func (s *Service) Rollback(ctx context.Context, targetRevNum int, req RollbackRequest, actor, ip string) (*model.Revision, error) {
 	release, conflict := s.cfg.OpLock.TryAcquire("rollback", actor, "")
 	if conflict != nil {
-		s.recordAudit(ctx, "config.rollback", fmt.Sprintf("rev-%d", targetRevNum), "conflict", "回滚被拒绝：操作锁占用中", actor, ip)
+		s.recordAudit(ctx, "config.rollback", fmt.Sprintf("rev-%d", targetRevNum), "conflict", "Rollback rejected: operation lock is busy", actor, ip)
 		return nil, &APIError{
 			HTTPStatus: 409,
 			Code:       "OPERATION_LOCKED",
-			Message:    fmt.Sprintf("当前正在执行 %s 操作，请等待完成后再试", conflict.Operation),
+			Message:    fmt.Sprintf("Operation %s is currently in progress; please wait until it completes", conflict.Operation),
 			Lock:       conflict,
 		}
 	}
@@ -1298,7 +1298,7 @@ func (s *Service) Rollback(ctx context.Context, targetRevNum int, req RollbackRe
 		return nil, err
 	}
 	if len(rows) == 0 {
-		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("目标修订 #%d 不存在", targetRevNum)}
+		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("Target revision #%d not found", targetRevNum)}
 	}
 	targetRev := rows[0]
 	var targetFiles []SnapshotFile
@@ -1319,7 +1319,7 @@ func (s *Service) Rollback(ctx context.Context, targetRevNum int, req RollbackRe
 		return nil, &APIError{
 			HTTPStatus: 422,
 			Code:       "VALIDATION_FAILED",
-			Message:    "历史版本在当前二进制下校验未通过",
+			Message:    "Historical revision failed validation against the active Caddy binary",
 			Validation: valReport,
 		}
 	}
@@ -1327,7 +1327,7 @@ func (s *Service) Rollback(ctx context.Context, targetRevNum int, req RollbackRe
 		return nil, &APIError{
 			HTTPStatus: 409,
 			Code:       "RESTART_CONFIRMATION_REQUIRED",
-			Message:    "回滚涉及同一路径的日志滚动参数变更，需确认重启 Caddy 子进程",
+			Message:    "Rollback changes log rotation parameters for an existing log file path; please confirm restarting the Caddy subprocess",
 			Validation: valReport,
 			LogChanges: valReport.LogRollChanges,
 		}
@@ -1379,7 +1379,7 @@ func (s *Service) Rollback(ctx context.Context, targetRevNum int, req RollbackRe
 
 	comment := strings.TrimSpace(req.Comment)
 	if comment == "" {
-		comment = fmt.Sprintf("回滚至修订 #%d", targetRevNum)
+		comment = fmt.Sprintf("Rolled back to revision #%d", targetRevNum)
 	}
 
 	var createdRev *model.Revision
@@ -1473,7 +1473,7 @@ func (s *Service) SearchPlugins(ctx context.Context, q string, refresh bool) (*r
 
 func (s *Service) StartPluginBuild(ctx context.Context, req StartBuildRequest, actor, ip string) (*model.AsyncTask, error) {
 	if s.cfg.Builder == nil {
-		return nil, &APIError{HTTPStatus: 503, Code: "BUILDER_UNAVAILABLE", Message: "独立构建器服务未配置"}
+		return nil, &APIError{HTTPStatus: 503, Code: "BUILDER_UNAVAILABLE", Message: "Isolated builder service is not configured"}
 	}
 	taskID := "build-" + shortID()
 	buildReq := builder.BuildRequest{
@@ -1493,7 +1493,7 @@ func (s *Service) StartPluginBuild(ctx context.Context, req StartBuildRequest, a
 			query.AsyncTask.TaskType.Set("build"),
 			query.AsyncTask.Status.Set("running"),
 			query.AsyncTask.ParamsJson.Set(string(paramsJSON)),
-			query.AsyncTask.LogText.Set("正在向独立 xcaddy 构建容器提交任务...\n"),
+			query.AsyncTask.LogText.Set("Submitting build job to isolated xcaddy builder container...\n"),
 			query.AsyncTask.StartedAt.Set(now),
 			query.AsyncTask.CreatedBy.Set(actor),
 		).
@@ -1507,7 +1507,7 @@ func (s *Service) StartPluginBuild(ctx context.Context, req StartBuildRequest, a
 	}
 
 	s.recordAudit(ctx, "plugin.build", taskID, "success",
-		fmt.Sprintf("发起 Caddy 构建任务（版本 %s，%d 个插件）", defaultStr(buildReq.CaddyVersion, "latest"), len(buildReq.Plugins)),
+		fmt.Sprintf("Started Caddy build job (version %s, %d plugin(s))", defaultStr(buildReq.CaddyVersion, "latest"), len(buildReq.Plugins)),
 		actor, ip)
 
 	go s.pollBuildJob(taskID, buildReq)
@@ -1523,7 +1523,7 @@ func (s *Service) pollBuildJob(taskID string, buildReq builder.BuildRequest) {
 			Set(
 				query.AsyncTask.Status.Set("failed"),
 				query.AsyncTask.ErrorMessage.Set(err.Error()),
-				query.AsyncTask.LogText.Set("提交构建器失败: "+err.Error()+"\n"),
+				query.AsyncTask.LogText.Set("Failed to submit job to builder: "+err.Error()+"\n"),
 				query.AsyncTask.FinishedAt.Set(fin),
 			).
 			Do(ctx)
@@ -1630,11 +1630,11 @@ func (s *Service) ValidateCandidateBinary(ctx context.Context, binaryID string) 
 		return nil, err
 	}
 	if len(bins) == 0 {
-		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("二进制不存在: %s", binaryID)}
+		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("Binary not found: %s", binaryID)}
 	}
 	bin := bins[0]
 	if s.cfg.Supervisor == nil {
-		return nil, &APIError{HTTPStatus: 503, Code: "SUPERVISOR_UNAVAILABLE", Message: "进程管理器未连接"}
+		return nil, &APIError{HTTPStatus: 503, Code: "SUPERVISOR_UNAVAILABLE", Message: "Process supervisor is not connected"}
 	}
 
 	res, err := s.cfg.Supervisor.SwitchBinary(ctx, supervisor.SwitchBinaryRequest{
@@ -1661,7 +1661,7 @@ func (s *Service) StartSwitchBinary(ctx context.Context, binaryID string, confir
 		return nil, &APIError{
 			HTTPStatus: 400,
 			Code:       "CONFIRMATION_REQUIRED",
-			Message:    "切换二进制会短暂中断站点流量，请先完成校验并确认切换",
+			Message:    "Switching binaries briefly interrupts site traffic; please validate first and confirm the switch",
 		}
 	}
 
@@ -1673,18 +1673,18 @@ func (s *Service) StartSwitchBinary(ctx context.Context, binaryID string, confir
 		return nil, err
 	}
 	if len(bins) == 0 {
-		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("二进制不存在: %s", binaryID)}
+		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: fmt.Sprintf("Binary not found: %s", binaryID)}
 	}
 	bin := bins[0]
 
 	taskID := "switch-" + shortID()
 	release, conflict := s.cfg.OpLock.TryAcquire("switch", actor, taskID)
 	if conflict != nil {
-		s.recordAudit(ctx, "binary.switch", binaryID, "conflict", "切换被拒绝：互斥操作锁占用中", actor, ip)
+		s.recordAudit(ctx, "binary.switch", binaryID, "conflict", "Switch rejected: operation lock is busy", actor, ip)
 		return nil, &APIError{
 			HTTPStatus: 409,
 			Code:       "OPERATION_LOCKED",
-			Message:    fmt.Sprintf("当前正在执行 %s 操作，请等待完成后再试", conflict.Operation),
+			Message:    fmt.Sprintf("Operation %s is currently in progress; please wait until it completes", conflict.Operation),
 			Lock:       conflict,
 		}
 	}
@@ -1702,7 +1702,7 @@ func (s *Service) StartSwitchBinary(ctx context.Context, binaryID string, confir
 			query.AsyncTask.Status.Set("running"),
 			query.AsyncTask.ParamsJson.Set(string(paramsBytes)),
 			query.AsyncTask.BinaryId.Set(bin.BinaryId),
-			query.AsyncTask.LogText.Set(fmt.Sprintf("==> 开始切换至二进制 %s (%s)\n==> 正在使用候选二进制校验当前生效配置...\n", bin.BinaryId, bin.CaddyVersion)),
+			query.AsyncTask.LogText.Set(fmt.Sprintf("==> Switching to binary %s (%s)\n==> Validating active configuration with candidate binary...\n", bin.BinaryId, bin.CaddyVersion)),
 			query.AsyncTask.StartedAt.Set(now),
 			query.AsyncTask.CreatedBy.Set(actor),
 		).
@@ -1753,7 +1753,7 @@ func (s *Service) StartSwitchBinary(ctx context.Context, binaryID string, confir
 				logBuf += res.RawOutput + "\n"
 			}
 			if res.RolledBack {
-				logBuf += "==> 已自动恢复至上一套正常运行的二进制与配置。\n"
+				logBuf += "==> Automatically rolled back to the previous working binary and configuration.\n"
 			}
 			_, _ = s.db.AsyncTask.Update().
 				Where(query.AsyncTask.TaskId.Equals(taskID)).
@@ -1787,7 +1787,7 @@ func (s *Service) StartSwitchBinary(ctx context.Context, binaryID string, confir
 			return err
 		})
 
-		logBuf := task.LogText + fmt.Sprintf("==> 校验通过，已重启 Caddy 子进程并通过健康检查！\n==> 当前生效版本: %s (SHA-256: %s)\n",
+		logBuf := task.LogText + fmt.Sprintf("==> Validation passed; restarted Caddy subprocess and verified health check!\n==> Active version: %s (SHA-256: %s)\n",
 			bin.CaddyVersion, bin.Sha256)
 		_, _ = s.db.AsyncTask.Update().
 			Where(query.AsyncTask.TaskId.Equals(taskID)).
@@ -1799,7 +1799,7 @@ func (s *Service) StartSwitchBinary(ctx context.Context, binaryID string, confir
 			).
 			Do(bgCtx)
 		s.recordAudit(bgCtx, "binary.switch", bin.BinaryId, "success",
-			fmt.Sprintf("成功切换 Caddy 二进制至 %s (%s)", bin.BinaryId, bin.CaddyVersion), actor, ip)
+			fmt.Sprintf("Switched Caddy binary to %s (%s)", bin.BinaryId, bin.CaddyVersion), actor, ip)
 	}()
 
 	return task, nil
@@ -1814,7 +1814,7 @@ func (s *Service) GetTask(ctx context.Context, taskID string) (*model.AsyncTask,
 		return nil, err
 	}
 	if len(rows) == 0 {
-		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: "任务不存在"}
+		return nil, &APIError{HTTPStatus: 404, Code: "NOT_FOUND", Message: "Task not found"}
 	}
 	return &rows[0], nil
 }
@@ -1988,11 +1988,11 @@ func validateEditablePath(p string) error {
 		return nil
 	}
 	if !strings.HasPrefix(p, "sites/") || !strings.HasSuffix(p, ".caddy") {
-		return fmt.Errorf("站点路径必须位于 sites/*.caddy: %q", p)
+		return fmt.Errorf("site path must match sites/*.caddy: %q", p)
 	}
 	base := strings.TrimPrefix(p, "sites/")
 	if strings.Contains(base, "/") || strings.Contains(base, "..") || base == ".caddy" {
-		return fmt.Errorf("非法站点文件名: %q", p)
+		return fmt.Errorf("invalid site filename: %q", p)
 	}
 	return nil
 }

@@ -109,7 +109,7 @@ sudo docker compose -p caddy-panel \
 
 Use this project name and file list for subsequent Compose commands. When extending the deployment with another override, pass that file to the agent with a further `-compose-file` flag and use it in the same order for Docker Compose. Keep the generated agent override last.
 
-When creating a static or SPA site, leave the container root blank to create a directory under the managed root, or use **浏览宿主机目录** to choose an existing directory. Directories under the managed root are available to Caddy immediately. The first use of an external directory recreates Caddy with a read-only bind mount and can briefly interrupt traffic. The agent keeps these mounts available for configuration rollbacks.
+When creating a static or SPA site, leave the container root blank to create a directory under the managed root, or use **Browse Host Directories** to choose an existing directory. Directories under the managed root are available to Caddy immediately. The first use of an external directory recreates Caddy with a read-only bind mount and can briefly interrupt traffic. The agent keeps these mounts available for configuration rollbacks.
 
 ## Development
 

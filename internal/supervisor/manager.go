@@ -423,7 +423,7 @@ func (m *Manager) Validate(ctx context.Context, req ValidateRequest) ValidateRes
 			Stage:     "binary",
 			RawOutput: "no Caddy binary available for validation",
 			Diagnostics: []caddyfile.Diagnostic{{
-				Message: "未找到可用的 Caddy 二进制文件",
+				Message: "No Caddy binary available for validation",
 				Raw:     "no Caddy binary available",
 			}},
 		}
@@ -526,7 +526,7 @@ func (m *Manager) Validate(ctx context.Context, req ValidateRequest) ValidateRes
 func (m *Manager) ApplyConfig(ctx context.Context, req ApplyConfigRequest) ApplyConfigResponse {
 	valRes := m.Validate(ctx, ValidateRequest{Files: req.Files})
 	if !valRes.Valid {
-		errMsg := "Caddy 配置校验失败"
+		errMsg := "Caddy configuration validation failed"
 		if len(valRes.Diagnostics) > 0 {
 			errMsg = valRes.Diagnostics[0].Message
 		}
@@ -581,13 +581,13 @@ func (m *Manager) ApplyConfig(ctx context.Context, req ApplyConfigRequest) Apply
 			m.mu.Unlock()
 			return ApplyConfigResponse{
 				OK:    false,
-				Error: fmt.Sprintf("Caddy /load 热重载失败: %v", err),
+				Error: fmt.Sprintf("Caddy /load hot reload failed: %v", err),
 			}
 		}
 		if err := m.waitHealthy(ctx, 8*time.Second); err != nil {
 			return ApplyConfigResponse{
 				OK:    false,
-				Error: fmt.Sprintf("Caddy /load 后健康检查失败: %v", err),
+				Error: fmt.Sprintf("health check failed after Caddy /load: %v", err),
 			}
 		}
 	} else {
@@ -628,7 +628,7 @@ func (m *Manager) ApplyConfig(ctx context.Context, req ApplyConfigRequest) Apply
 				OK:         false,
 				Restarted:  true,
 				RolledBack: rolledBack,
-				Error:      fmt.Sprintf("重启 Caddy 子进程失败: %v", checkErr),
+				Error:      fmt.Sprintf("failed to restart Caddy subprocess: %v", checkErr),
 			}
 		}
 
@@ -656,7 +656,7 @@ func (m *Manager) ApplyConfig(ctx context.Context, req ApplyConfigRequest) Apply
 	if err := m.persistActiveState(newState); err != nil {
 		return ApplyConfigResponse{
 			OK:    false,
-			Error: fmt.Sprintf("写入活跃状态失败: %v", err),
+			Error: fmt.Sprintf("failed to persist active state: %v", err),
 		}
 	}
 
@@ -683,7 +683,7 @@ func (m *Manager) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) Swi
 	if !fileExists(req.CandidatePath) {
 		return SwitchBinaryResponse{
 			OK:    false,
-			Error: fmt.Sprintf("候选二进制不存在: %s", req.CandidatePath),
+			Error: fmt.Sprintf("candidate binary not found: %s", req.CandidatePath),
 		}
 	}
 
@@ -691,7 +691,7 @@ func (m *Manager) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) Swi
 	if err != nil {
 		return SwitchBinaryResponse{
 			OK:    false,
-			Error: fmt.Sprintf("读取候选二进制元数据失败: %v", err),
+			Error: fmt.Sprintf("failed to inspect candidate binary metadata: %v", err),
 		}
 	}
 
@@ -702,7 +702,7 @@ func (m *Manager) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) Swi
 	if prevActive == nil {
 		return SwitchBinaryResponse{
 			OK:    false,
-			Error: "当前尚无已生效配置，无法执行二进制切换",
+			Error: "no active configuration found; cannot switch binary",
 		}
 	}
 
@@ -710,7 +710,7 @@ func (m *Manager) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) Swi
 	if err != nil || len(activeFiles) == 0 {
 		return SwitchBinaryResponse{
 			OK:    false,
-			Error: fmt.Sprintf("读取当前生效快照文件失败: %v", err),
+			Error: fmt.Sprintf("failed to read active snapshot files: %v", err),
 		}
 	}
 
@@ -719,7 +719,7 @@ func (m *Manager) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) Swi
 		BinaryPath: req.CandidatePath,
 	})
 	if !valRes.Valid {
-		errMsg := "候选二进制无法通过当前生效配置校验（可能缺失必需插件）"
+		errMsg := "candidate binary failed validation against the active configuration (required plugins may be missing)"
 		if len(valRes.Diagnostics) > 0 {
 			errMsg = valRes.Diagnostics[0].Message
 		}
@@ -745,7 +745,7 @@ func (m *Manager) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) Swi
 		if err := copyExecutable(req.CandidatePath, destPath); err != nil {
 			return SwitchBinaryResponse{
 				OK:    false,
-				Error: fmt.Sprintf("复制候选二进制失败: %v", err),
+				Error: fmt.Sprintf("failed to copy candidate binary: %v", err),
 			}
 		}
 	}
@@ -756,7 +756,7 @@ func (m *Manager) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) Swi
 	if err := os.WriteFile(candidateAdaptedPath, []byte(valRes.AdaptedJSON), 0o600); err != nil {
 		return SwitchBinaryResponse{
 			OK:    false,
-			Error: fmt.Sprintf("写入候选配置失败: %v", err),
+			Error: fmt.Sprintf("failed to write candidate adapted config: %v", err),
 		}
 	}
 
@@ -799,7 +799,7 @@ func (m *Manager) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) Swi
 			OK:         false,
 			RolledBack: rolledBack,
 			BinaryMeta: meta,
-			Error:      fmt.Sprintf("候选二进制启动或健康检查失败，已自动回退到上一套二进制: %v", switchErr),
+			Error:      fmt.Sprintf("candidate binary failed startup or health check; automatically rolled back to previous binary: %v", switchErr),
 		}
 	}
 
@@ -816,7 +816,7 @@ func (m *Manager) SwitchBinary(ctx context.Context, req SwitchBinaryRequest) Swi
 	if err := m.persistActiveState(newState); err != nil {
 		return SwitchBinaryResponse{
 			OK:    false,
-			Error: fmt.Sprintf("原子提交活跃二进制状态失败: %v", err),
+			Error: fmt.Sprintf("failed to atomically persist active binary state: %v", err),
 		}
 	}
 

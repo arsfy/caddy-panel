@@ -31,7 +31,7 @@ export class ApiClientError extends Error {
   conflict?: Record<string, unknown>
 
   constructor(status: number, body: Record<string, unknown>) {
-    super((body.message as string) || `请求失败 (${status})`)
+    super((body.message as string) || `Request failed (${status})`)
     this.status = status
     this.code = (body.code as string) || "ERROR"
     this.validation = body.validation as ValidationReport | undefined

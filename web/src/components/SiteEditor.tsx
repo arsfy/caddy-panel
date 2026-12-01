@@ -92,7 +92,7 @@ export function SiteEditor({
       }
       setMode(target)
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Caddyfile 语法解析失败，请先修正原文", true)
+      onNotify(err instanceof Error ? err.message : "Failed to parse Caddyfile syntax; please fix errors in Raw Caddyfile first", true)
     }
   }
 
@@ -117,7 +117,7 @@ export function SiteEditor({
         setEnableDiffText(preview.diffFromBefore.unified || file.siteView?.enableDiff || "")
         setEnableModalOpen(true)
       } catch (err) {
-        onNotify(err instanceof Error ? err.message : "生成启用预览失败", true)
+        onNotify(err instanceof Error ? err.message : "Failed to generate enable preview", true)
       }
     } else {
       await onSaveSiteView({ ...siteView, disabled: true })
@@ -147,12 +147,12 @@ export function SiteEditor({
         <div className="flex items-center gap-2.5">
           <span className="font-mono text-sm font-semibold text-zinc-100">{file.path}</span>
           {siteView?.disabled ? (
-            <Badge variant="amber">已停用（全注释导入）</Badge>
+            <Badge variant="amber">Disabled (Commented Out)</Badge>
           ) : (
-            <Badge variant="emerald">启用中</Badge>
+            <Badge variant="emerald">Enabled</Badge>
           )}
-          {file.modified && <Badge variant="amber">草稿已改</Badge>}
-          {dirtyMode !== "none" && <Badge variant="default">未保存编辑</Badge>}
+          {file.modified && <Badge variant="amber">Draft Modified</Badge>}
+          {dirtyMode !== "none" && <Badge variant="default">Unsaved Edits</Badge>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -164,7 +164,7 @@ export function SiteEditor({
                 mode === "visual" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              <Sliders className="h-3.5 w-3.5" /> 可视化表单
+              <Sliders className="h-3.5 w-3.5" /> Visual Form
             </button>
             <button
               type="button"
@@ -173,7 +173,7 @@ export function SiteEditor({
                 mode === "raw" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              <FileCode2 className="h-3.5 w-3.5" /> Caddyfile 原文
+              <FileCode2 className="h-3.5 w-3.5" /> Raw Caddyfile
             </button>
             <button
               type="button"
@@ -182,17 +182,17 @@ export function SiteEditor({
                 mode === "diff" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              <GitCompare className="h-3.5 w-3.5" /> 变更对比
+              <GitCompare className="h-3.5 w-3.5" /> Diff
             </button>
           </div>
 
           <Button type="button" variant="outline" size="sm" onClick={handleToggleDisableClick}>
             <Power className="h-3.5 w-3.5" />
-            {siteView?.disabled ? "启用站点..." : "停用站点"}
+            {siteView?.disabled ? "Enable Site..." : "Disable Site"}
           </Button>
 
           <Button type="button" variant="outline" size="sm" onClick={onDuplicateSite}>
-            <Copy className="h-3.5 w-3.5" /> 复制
+            <Copy className="h-3.5 w-3.5" /> Duplicate
           </Button>
 
           <Button
@@ -201,12 +201,12 @@ export function SiteEditor({
             size="sm"
             onClick={() => setDeleteConfirmOpen(true)}
           >
-            <Trash2 className="h-3.5 w-3.5" /> 删除
+            <Trash2 className="h-3.5 w-3.5" /> Delete
           </Button>
 
           <Button type="button" size="sm" disabled={saving} onClick={handleSave}>
             <Save className="h-3.5 w-3.5" />
-            {saving ? "保存中..." : "保存草稿"}
+            {saving ? "Saving..." : "Save Draft"}
           </Button>
         </div>
       </div>
@@ -217,11 +217,11 @@ export function SiteEditor({
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
             <span>
-              当前站点以全注释状态保存在草稿中（Caddy 运行时不会加载此站点）。启用前可预览将生效的配置 Diff。
+              This site is currently commented out in the draft (ignored by Caddy at runtime). Preview the configuration diff before enabling it.
             </span>
           </div>
           <Button type="button" variant="secondary" size="sm" onClick={handleToggleDisableClick}>
-            查看启用 Diff 并启用
+            Preview Diff & Enable
           </Button>
         </div>
       )}
@@ -244,7 +244,7 @@ export function SiteEditor({
                         : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    站点块 #{idx + 1}: {b.addresses[0] || "未命名"}
+                    Block #{idx + 1}: {b.addresses[0] || "unnamed"}
                     {b.addresses.length > 1 ? ` (+${b.addresses.length - 1})` : ""}
                   </button>
                 ))}
@@ -272,7 +272,7 @@ export function SiteEditor({
                     setDirtyMode("visual")
                   }}
                 >
-                  <Plus className="h-3.5 w-3.5" /> 新增同文件站点块
+                  <Plus className="h-3.5 w-3.5" /> Add Site Block
                 </Button>
               </div>
               {siteView.blocks.length > 1 && (
@@ -288,7 +288,7 @@ export function SiteEditor({
                     setDirtyMode("visual")
                   }}
                 >
-                  删除当前站点块
+                  Delete Current Block
                 </Button>
               )}
             </div>
@@ -299,10 +299,10 @@ export function SiteEditor({
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                      域名与监听地址 (HTTP / HTTPS)
+                      Domains & Listen Addresses (HTTP / HTTPS)
                     </h3>
                     <span className="text-[11px] text-zinc-500">
-                      裸域名默认自动启用 HTTPS；加 http:// 前缀仅监听 HTTP
+                      Bare domains enable automatic HTTPS by default; prefix with http:// for HTTP only
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5 rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5">
@@ -327,7 +327,7 @@ export function SiteEditor({
                     <div className="flex min-w-[240px] flex-1 items-center gap-1.5">
                       <Input
                         className="h-7 font-mono text-xs"
-                        placeholder="输入域名或 http://domain 回车添加"
+                        placeholder="Enter domain or http://domain and press Enter"
                         value={addressDraft}
                         onChange={(e) => setAddressDraft(e.target.value)}
                         onKeyDown={(e) => {
@@ -360,7 +360,7 @@ export function SiteEditor({
                           setAddressDraft("")
                         }}
                       >
-                        添加
+                        Add
                       </Button>
                     </div>
                   </div>
@@ -369,7 +369,7 @@ export function SiteEditor({
                 {/* Section 2: TLS, Root, Request Body, Common Snippet */}
                 <section className="grid grid-cols-1 gap-4 border-t border-zinc-800/80 pt-5 md:grid-cols-2">
                   <div className="space-y-2 rounded-md border border-zinc-800/80 bg-zinc-950/40 p-3.5">
-                    <div className="text-xs font-medium text-zinc-200">TLS 证书模式</div>
+                    <div className="text-xs font-medium text-zinc-200">TLS Certificate Mode</div>
                     <select
                       value={currentBlock.tls.mode || "auto"}
                       onChange={(e) =>
@@ -379,10 +379,10 @@ export function SiteEditor({
                       }
                       className="h-8 w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-100"
                     >
-                      <option value="auto">默认自动管理 (ACME / HTTP 自动识别)</option>
-                      <option value="internal">内部自签证书 (tls internal)</option>
-                      <option value="custom_files">指定证书与私钥文件路径</option>
-                      <option value="raw">自定义 TLS 块原文</option>
+                      <option value="auto">Automatic (ACME / HTTP auto-detected)</option>
+                      <option value="internal">Internal Self-Signed (tls internal)</option>
+                      <option value="custom_files">Custom Certificate & Private Key Files</option>
+                      <option value="raw">Custom Raw TLS Block</option>
                     </select>
                     {currentBlock.tls.mode === "custom_files" && (
                       <div className="grid grid-cols-1 gap-2 pt-1">
@@ -424,7 +424,7 @@ export function SiteEditor({
                   <div className="space-y-2 rounded-md border border-zinc-800/80 bg-zinc-950/40 p-3.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-zinc-200">
-                        容器内的静态根目录 (root)
+                        Container Static Root (root)
                       </span>
                       <Switch
                         checked={currentBlock.root.enabled}
@@ -455,7 +455,7 @@ export function SiteEditor({
 
                     <div className="flex items-center justify-between pt-2">
                       <span className="text-xs font-medium text-zinc-200">
-                        请求体大小限制 (request_body.max_size)
+                        Max Request Body Size (request_body.max_size)
                       </span>
                       <Switch
                         checked={currentBlock.requestBody.enabled}
@@ -473,7 +473,7 @@ export function SiteEditor({
                     {currentBlock.requestBody.enabled && (
                       <Input
                         className="font-mono"
-                        placeholder="例如 2048MiB / 5GiB / 10GiB"
+                        placeholder="e.g. 2048MiB / 5GiB / 10GiB"
                         value={currentBlock.requestBody.maxSize || ""}
                         onChange={(e) =>
                           updateBlock(activeBlockIdx, {
@@ -487,7 +487,7 @@ export function SiteEditor({
                   <div className="space-y-2 rounded-md border border-zinc-800/80 bg-zinc-950/40 p-3.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-zinc-200">
-                        引用通用日志与压缩片段 (import common)
+                        Import Shared Logging & Compression Snippet (import common)
                       </span>
                       <Switch
                         checked={currentBlock.commonLog.enabled}
@@ -507,7 +507,7 @@ export function SiteEditor({
                     {currentBlock.commonLog.enabled && (
                       <Input
                         className="font-mono"
-                        placeholder="日志文件名标识 (args[0])"
+                        placeholder="Log filename identifier (args[0])"
                         value={currentBlock.commonLog.logName || ""}
                         onChange={(e) =>
                           updateBlock(activeBlockIdx, {
@@ -521,7 +521,7 @@ export function SiteEditor({
                   <div className="space-y-2 rounded-md border border-zinc-800/80 bg-zinc-950/40 p-3.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-zinc-200">
-                        独立压缩配置 (encode)
+                        Standalone Compression (encode)
                       </span>
                       <Switch
                         checked={currentBlock.encode.enabled}
@@ -563,10 +563,10 @@ export function SiteEditor({
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                        路由与处理器序列 (handle / handle_path / 匹配器 / 反代 / 静态 / 响应头)
+                        Routes & Handlers (handle / handle_path / matchers / proxy / static / headers)
                       </h3>
                       <p className="mt-0.5 text-[11px] text-zinc-500">
-                        仅按源文本位置修改变更的节点，未改动的注释、片段引用及同级指令保持原字节不变
+                        Patches only modified AST spans; untouched comments, snippet imports, and sibling directives remain byte-identical
                       </p>
                     </div>
                   </div>
@@ -584,8 +584,8 @@ export function SiteEditor({
         {mode === "raw" && (
           <div className="mx-auto max-w-5xl space-y-2">
             <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>直接编辑 {file.path} 原文（与可视化表单共享同一份 Caddyfile 草稿，支持任意插件指令）</span>
-              <span className="font-mono">{rawText.split("\n").length} 行</span>
+              <span>Edit {file.path} directly (shares the same Caddyfile draft as Visual Form and supports any plugin directive)</span>
+              <span className="font-mono">{rawText.split("\n").length} lines</span>
             </div>
             <Textarea
               className="min-h-[560px] font-mono text-xs leading-5"
@@ -602,7 +602,7 @@ export function SiteEditor({
         {mode === "diff" && (
           <div className="mx-auto max-w-5xl space-y-3">
             <div className="text-xs text-zinc-400">
-              相对于当前运行生效配置（修订 #{file.activeRevision}）的差异预览：
+              Diff preview against the active running configuration (Revision #{file.activeRevision}):
             </div>
             <FileDiffList diffs={liveDiff.status === "unchanged" ? [] : [liveDiff]} />
           </div>
@@ -613,9 +613,9 @@ export function SiteEditor({
       <Dialog open={enableModalOpen} onOpenChange={setEnableModalOpen}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle>确认启用停用站点：{file.path}</DialogTitle>
+            <DialogTitle>Enable Disabled Site: {file.path}</DialogTitle>
             <DialogDescription>
-              启用操作将移除外层注释符号使站点配置参与 Caddy 路由加载。请核对以下将生效的 Diff：
+              Enabling removes outer comment markers so Caddy loads this site into active routing. Review the diff below before proceeding:
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-[420px] overflow-y-auto py-2">
@@ -623,9 +623,9 @@ export function SiteEditor({
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setEnableModalOpen(false)}>
-              取消
+              Cancel
             </Button>
-            <Button onClick={confirmEnableSite}>确认启用并写入草稿</Button>
+            <Button onClick={confirmEnableSite}>Enable & Save to Draft</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -634,14 +634,14 @@ export function SiteEditor({
       <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>确认删除站点文件</DialogTitle>
+            <DialogTitle>Delete Site File</DialogTitle>
             <DialogDescription>
-              将从当前草稿中移除 {file.path}。发布前仍可通过重置草稿恢复，发布后也可通过历史修订回滚。
+              Removes {file.path} from the current draft. You can restore it by resetting the draft before publishing, or by rolling back to a previous revision afterward.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2 pt-3">
             <Button variant="outline" onClick={() => setDeleteConfirmOpen(false)}>
-              取消
+              Cancel
             </Button>
             <Button
               variant="destructive"
@@ -650,7 +650,7 @@ export function SiteEditor({
                 await onDeleteSite()
               }}
             >
-              确认删除
+              Confirm Delete
             </Button>
           </div>
         </DialogContent>

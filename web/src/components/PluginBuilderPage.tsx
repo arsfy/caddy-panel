@@ -73,7 +73,7 @@ export function PluginBuilderPage({
       const res = await api.searchPlugins(q, refresh)
       setSearchResult(res)
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "加载插件注册表失败", true)
+      onNotify(err instanceof Error ? err.message : "Failed to load plugin registry", true)
     } finally {
       setSearching(false)
     }
@@ -108,11 +108,11 @@ export function PluginBuilderPage({
           if (updated.status === "succeeded") {
             onNotify(
               updated.taskType === "build"
-                ? `二进制构建完成 (${updated.binaryId})`
-                : `已成功切换至二进制 ${updated.binaryId}`
+                ? `Binary build succeeded (${updated.binaryId})`
+                : `Switched to binary ${updated.binaryId}`
             )
           } else {
-            onNotify(updated.errorMessage || "任务执行失败", true)
+            onNotify(updated.errorMessage || "Task failed", true)
           }
         }
       } catch {
@@ -142,9 +142,9 @@ export function PluginBuilderPage({
         })),
       })
       setActiveTask(task)
-      onNotify(`构建任务已提交 (${task.taskId})`)
+      onNotify(`Build job submitted (${task.taskId})`)
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "发起构建失败", true)
+      onNotify(err instanceof Error ? err.message : "Failed to start build", true)
     }
   }
 
@@ -158,7 +158,7 @@ export function PluginBuilderPage({
     } catch (err) {
       setCandidateCheck({
         ok: false,
-        error: err instanceof Error ? err.message : "候选二进制校验请求失败",
+        error: err instanceof Error ? err.message : "Candidate binary validation request failed",
       })
     } finally {
       setValidatingCandidate(false)
@@ -172,7 +172,7 @@ export function PluginBuilderPage({
       setSwitchCandidate(null)
       setActiveTask(task)
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "发起二进制切换失败", true)
+      onNotify(err instanceof Error ? err.message : "Failed to initiate binary switch", true)
     }
   }
 
@@ -186,15 +186,15 @@ export function PluginBuilderPage({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-zinc-100">
-                  Caddy 官方插件注册表 (/api/packages)
+                  Official Caddy Plugin Registry (/api/packages)
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  支持按包路径、Caddy 模块名或功能描述搜索；自动持久化缓存最近一次成功清单
+                  Search by Go package path, Caddy module name, or description; caches the latest fetched catalog offline
                 </p>
               </div>
               <div className="flex items-center gap-2 text-[11px] text-zinc-400">
                 {searchResult?.updatedAt && (
-                  <span>清单更新于: {formatTime(searchResult.updatedAt)}</span>
+                  <span>Updated: {formatTime(searchResult.updatedAt)}</span>
                 )}
                 <Button
                   variant="outline"
@@ -203,7 +203,7 @@ export function PluginBuilderPage({
                   onClick={() => loadRegistry(query, true)}
                 >
                   <RefreshCw className={`h-3 w-3 ${searching ? "animate-spin" : ""}`} />
-                  刷新清单
+                  Refresh Catalog
                 </Button>
               </div>
             </div>
@@ -212,8 +212,7 @@ export function PluginBuilderPage({
               <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
                 <span>
-                  当前无法连接官方注册表，已自动回退使用本地离线缓存清单（缓存时间：
-                  {formatTime(searchResult.updatedAt)}）。
+                  Unable to reach the official registry; serving cached local catalog (cached at {formatTime(searchResult.updatedAt)}).
                 </span>
               </div>
             )}
@@ -223,7 +222,7 @@ export function PluginBuilderPage({
                 <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-zinc-500" />
                 <Input
                   className="pl-8"
-                  placeholder="搜索包路径、模块名 (如 dns.providers.cloudflare / rate_limit) 或描述..."
+                  placeholder="Search package path, module name (e.g. dns.providers.cloudflare / rate_limit), or description..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -232,7 +231,7 @@ export function PluginBuilderPage({
                 />
               </div>
               <Button variant="secondary" onClick={() => loadRegistry(query, false)}>
-                搜索
+                Search
               </Button>
             </div>
 
@@ -250,7 +249,7 @@ export function PluginBuilderPage({
                           {pkg.path}
                         </span>
                         {pkg.version && <Badge variant="zinc">{pkg.version}</Badge>}
-                        {pkg.required && <Badge variant="emerald">当前配置必需</Badge>}
+                        {pkg.required && <Badge variant="emerald">Required by Active Config</Badge>}
                       </div>
                       {pkg.description && (
                         <p className="line-clamp-2 text-xs text-zinc-400">{pkg.description}</p>
@@ -273,13 +272,13 @@ export function PluginBuilderPage({
                       variant={isSelected ? "secondary" : "outline"}
                       onClick={() => toggleSelectPlugin(pkg.path, "")}
                     >
-                      {isSelected ? "已选" : "加入构建"}
+                      {isSelected ? "Selected" : "Add to Build"}
                     </Button>
                   </div>
                 )
               })}
               {!searching && (searchResult?.packages?.length || 0) === 0 && (
-                <div className="py-10 text-center text-xs text-zinc-500">未找到匹配的插件</div>
+                <div className="py-10 text-center text-xs text-zinc-500">No matching plugins found</div>
               )}
             </div>
           </div>
@@ -288,19 +287,19 @@ export function PluginBuilderPage({
           <div className="space-y-4 rounded-md border border-zinc-800 bg-zinc-950/60 p-4 lg:col-span-5">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
               <div>
-                <h3 className="text-sm font-semibold text-zinc-100">独立容器 xcaddy 构建配置</h3>
+                <h3 className="text-sm font-semibold text-zinc-100">Isolated xcaddy Build Configuration</h3>
                 <p className="text-[11px] text-zinc-400">
-                  由隔离的 builder 容器异步编译 Linux 二进制
+                  Compiles Linux binaries asynchronously in an isolated builder container
                 </p>
               </div>
               <Hammer className="h-4 w-4 text-emerald-400" />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-zinc-300">目标 Caddy 版本</label>
+              <label className="mb-1 block text-xs text-zinc-300">Target Caddy Version</label>
               <Input
                 className="font-mono"
-                placeholder="例如 v2.11.4 或 latest"
+                placeholder="e.g. v2.11.4 or latest"
                 value={caddyVersion}
                 onChange={(e) => setCaddyVersion(e.target.value)}
               />
@@ -309,14 +308,14 @@ export function PluginBuilderPage({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs text-zinc-300">
-                  已选插件列表 ({selectedPlugins.length})
+                  Selected Plugins ({selectedPlugins.length})
                 </label>
                 <button
                   type="button"
                   onClick={() => setSelectedPlugins(REQUIRED_DEFAULTS)}
                   className="text-[11px] text-emerald-400 hover:underline cursor-pointer"
                 >
-                  重置为必需基础插件
+                  Reset to Required Defaults
                 </button>
               </div>
 
@@ -356,7 +355,7 @@ export function PluginBuilderPage({
               <div className="flex gap-1.5 pt-1">
                 <Input
                   className="font-mono text-xs"
-                  placeholder="手动输入包路径 github.com/owner/repo"
+                  placeholder="Enter package path manually (github.com/owner/repo)"
                   value={manualPkg}
                   onChange={(e) => setManualPkg(e.target.value)}
                 />
@@ -375,7 +374,7 @@ export function PluginBuilderPage({
                     setManualPkg("")
                   }}
                 >
-                  <Plus className="h-3.5 w-3.5" /> 添加
+                  <Plus className="h-3.5 w-3.5" /> Add
                 </Button>
               </div>
             </div>
@@ -389,11 +388,11 @@ export function PluginBuilderPage({
             >
               {activeTask?.taskType === "build" && activeTask?.status === "running" ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> 正在异步构建中...
+                  <Loader2 className="h-4 w-4 animate-spin" /> Building Asynchronously...
                 </>
               ) : (
                 <>
-                  <Hammer className="h-4 w-4" /> 开始异步构建 Linux 二进制
+                  <Hammer className="h-4 w-4" /> Start Async Linux Binary Build
                 </>
               )}
             </Button>
@@ -407,7 +406,7 @@ export function PluginBuilderPage({
               <div className="flex items-center gap-2 text-xs">
                 <Terminal className="h-4 w-4 text-emerald-400" />
                 <span className="font-mono font-medium text-zinc-100">
-                  任务 {activeTask.taskId} ({activeTask.taskType === "build" ? "插件构建" : "二进制切换"})
+                  Task {activeTask.taskId} ({activeTask.taskType === "build" ? "Plugin Build" : "Binary Switch"})
                 </span>
                 <Badge
                   variant={
@@ -422,11 +421,11 @@ export function PluginBuilderPage({
                 </Badge>
               </div>
               <Button variant="ghost" size="sm" onClick={() => setActiveTask(null)}>
-                收起日志
+                Hide Logs
               </Button>
             </div>
             <pre className="max-h-[280px] overflow-y-auto p-3.5 font-mono text-[11px] leading-5 text-zinc-300 whitespace-pre-wrap">
-              {activeTask.logText || "等待日志输出..."}
+              {activeTask.logText || "Waiting for log output..."}
             </pre>
           </div>
         )}
@@ -436,14 +435,14 @@ export function PluginBuilderPage({
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-zinc-100">
-                已构建与历史 Caddy 二进制库
+                Managed Caddy Binaries
               </h2>
               <p className="text-xs text-zinc-400">
-                切换前自动用候选二进制校验当前生效配置；启动或健康检查失败时由进程管理器自动回退上一套二进制
+                Validates the active configuration against the candidate binary before switching; automatically rolls back to the previous binary if startup or health checks fail
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={loadBinaries}>
-              <RefreshCw className="h-3.5 w-3.5" /> 刷新列表
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh List
             </Button>
           </div>
 
@@ -467,7 +466,7 @@ export function PluginBuilderPage({
                         {bin.binaryId}
                       </span>
                       <Badge variant={bin.isActive ? "emerald" : "zinc"}>
-                        {bin.isActive ? "当前运行中" : bin.source === "bundled" ? "基础镜像内置" : "xcaddy 构建"}
+                        {bin.isActive ? "Running" : bin.source === "bundled" ? "Bundled Base Image" : "xcaddy Build"}
                       </Badge>
                       <span className="font-mono text-xs text-emerald-400">
                         {bin.caddyVersion}
@@ -493,7 +492,7 @@ export function PluginBuilderPage({
                           </span>
                         ))
                       ) : (
-                        <span className="text-[11px] text-zinc-500">无额外第三方插件</span>
+                        <span className="text-[11px] text-zinc-500">No third-party plugins</span>
                       )}
                     </div>
                   </div>
@@ -501,7 +500,7 @@ export function PluginBuilderPage({
                   <div>
                     {bin.isActive ? (
                       <Badge variant="emerald" className="px-2.5 py-1">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> 活跃二进制
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Active Binary
                       </Badge>
                     ) : (
                       <Button
@@ -509,7 +508,7 @@ export function PluginBuilderPage({
                         size="sm"
                         onClick={() => openSwitchDialog(bin)}
                       >
-                        <ShieldCheck className="h-3.5 w-3.5" /> 校验并切换启用
+                        <ShieldCheck className="h-3.5 w-3.5" /> Validate & Switch
                       </Button>
                     )}
                   </div>
@@ -528,10 +527,10 @@ export function PluginBuilderPage({
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>
-              切换 Caddy 二进制：{switchCandidate?.binaryId} ({switchCandidate?.caddyVersion})
+              Switch Caddy Binary: {switchCandidate?.binaryId} ({switchCandidate?.caddyVersion})
             </DialogTitle>
             <DialogDescription>
-              切换将重启 Caddy 子进程，站点流量会有短暂瞬断；若新进程启动或健康检查失败，管理器将自动恢复原二进制。
+              Switching restarts the Caddy subprocess and may briefly interrupt traffic. If startup or health checks fail, the supervisor will automatically restore the previous binary.
             </DialogDescription>
           </DialogHeader>
 
@@ -539,7 +538,7 @@ export function PluginBuilderPage({
             {validatingCandidate && (
               <div className="flex items-center gap-2 text-zinc-300">
                 <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
-                正在用候选二进制对当前生效配置执行 adapt 与 validate 预检...
+                Running adapt & validate preflight against the active configuration with candidate binary...
               </div>
             )}
 
@@ -547,12 +546,12 @@ export function PluginBuilderPage({
               <>
                 {candidateCheck.ok ? (
                   <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-200">
-                    预检通过：候选二进制完全兼容当前运行中的全部站点与全局插件指令。
+                    Preflight passed: Candidate binary is fully compatible with all active sites and global plugin directives.
                   </div>
                 ) : (
                   <div className="space-y-2 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-red-200">
                     <div className="font-semibold">
-                      预检未通过（禁止切换）：{candidateCheck.error}
+                      Preflight failed (switch blocked): {candidateCheck.error}
                     </div>
                     {candidateCheck.diagnostics?.map((d, i) => (
                       <div key={i} className="font-mono text-[11px]">
@@ -568,13 +567,13 @@ export function PluginBuilderPage({
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setSwitchCandidate(null)}>
-              取消
+              Cancel
             </Button>
             <Button
               disabled={validatingCandidate || !candidateCheck?.ok}
               onClick={confirmSwitchBinary}
             >
-              确认重启并切换二进制
+              Confirm Restart & Switch Binary
             </Button>
           </div>
         </DialogContent>

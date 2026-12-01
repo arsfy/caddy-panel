@@ -13,19 +13,19 @@ import { Input, Textarea } from "@/components/ui/input"
 import { Badge, Switch } from "@/components/ui/primitives"
 
 const KIND_LABELS: Record<RouteEntryView["kind"], string> = {
-  handle: "handle 路由块",
-  handle_path: "handle_path 去前缀路由",
-  matcher: "@命名匹配器",
-  reverse_proxy: "reverse_proxy 反向代理",
-  import: "import 片段引用",
-  file_server: "file_server 静态服务",
-  try_files: "try_files 回退 (SPA)",
-  rewrite: "rewrite 重写",
-  redir: "redir 重定向",
-  header: "header 响应头",
-  respond: "respond 直接响应",
-  metrics: "metrics 指标端点",
-  raw: "自定义/插件指令",
+  handle: "handle Route Block",
+  handle_path: "handle_path Strip-Prefix Route",
+  matcher: "@Named Matcher",
+  reverse_proxy: "reverse_proxy Reverse Proxy",
+  import: "import Snippet",
+  file_server: "file_server Static Files",
+  try_files: "try_files Fallback (SPA)",
+  rewrite: "rewrite URI",
+  redir: "redir Redirect",
+  header: "header Response Headers",
+  respond: "respond Inline Response",
+  metrics: "metrics Endpoint",
+  raw: "Custom / Plugin Directive",
 }
 
 function createDefaultEntry(kind: RouteEntryView["kind"]): RouteEntryView {
@@ -147,7 +147,7 @@ export function RouteTreeEditor({
           onClick={() => onChange([...entries, createDefaultEntry(newKind)])}
         >
           <Plus className="h-3.5 w-3.5" />
-          添加路由/指令
+          Add Route / Directive
         </Button>
       </div>
     </div>
@@ -158,7 +158,7 @@ function summarizeEntry(e: RouteEntryView): string {
   switch (e.kind) {
     case "handle":
     case "handle_path":
-      return e.matcher ? `${e.matcher} (${e.children?.length || 0} 项)` : `默认兜底 (${e.children?.length || 0} 项)`
+      return e.matcher ? `${e.matcher} (${e.children?.length || 0} items)` : `Fallback (${e.children?.length || 0} items)`
     case "matcher":
       return `${e.matcherDef?.name || "@matcher"} ${e.matcherDef?.type || ""} ${(e.matcherDef?.args || []).join(" ")}`
     case "reverse_proxy":
@@ -172,9 +172,9 @@ function summarizeEntry(e: RouteEntryView): string {
     case "try_files":
       return (e.tryFiles || []).join(" ")
     case "header":
-      return `${e.matcher ? e.matcher + " " : ""}(${e.header?.ops?.length || 0} 条头规则)`
+      return `${e.matcher ? e.matcher + " " : ""}(${e.header?.ops?.length || 0} header rules)`
     case "file_server":
-      return e.fileServer?.index?.length ? `index: ${e.fileServer.index.join(" ")}` : "默认静态服务"
+      return e.fileServer?.index?.length ? `index: ${e.fileServer.index.join(" ")}` : "Default file server"
     case "respond":
       return `${e.matcher ? e.matcher + " " : ""}${e.respond?.status || ""} ${e.respond?.body || ""}`.trim()
     case "metrics":
@@ -233,7 +233,7 @@ function RouteNodeItem({
             size="icon"
             disabled={index === 0}
             onClick={onMoveUp}
-            title="上移"
+            title="Move up"
           >
             <ArrowUp className="h-3.5 w-3.5" />
           </Button>
@@ -243,7 +243,7 @@ function RouteNodeItem({
             size="icon"
             disabled={index === total - 1}
             onClick={onMoveDown}
-            title="下移"
+            title="Move down"
           >
             <ArrowDown className="h-3.5 w-3.5" />
           </Button>
@@ -253,7 +253,7 @@ function RouteNodeItem({
             size="icon"
             onClick={onDelete}
             className="text-zinc-500 hover:text-red-400"
-            title="删除"
+            title="Delete"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
@@ -266,7 +266,7 @@ function RouteNodeItem({
             <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[11px] text-zinc-400">路由块类型</label>
+                  <label className="mb-1 block text-[11px] text-zinc-400">Route Block Type</label>
                   <select
                     value={entry.kind}
                     onChange={(e) =>
@@ -274,17 +274,17 @@ function RouteNodeItem({
                     }
                     className="h-8 w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-100"
                   >
-                    <option value="handle">handle（保留路径前缀）</option>
-                    <option value="handle_path">handle_path（自动剥离匹配前缀）</option>
+                    <option value="handle">handle (preserve path prefix)</option>
+                    <option value="handle_path">handle_path (strip matched prefix)</option>
                   </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] text-zinc-400">
-                    路径或命名匹配器（留空代表默认兜底 handle）
+                    Path or Named Matcher (leave blank for fallback handle)
                   </label>
                   <Input
                     className="font-mono"
-                    placeholder="例如 /api/* 或 @hls 或留空"
+                    placeholder="e.g. /api/* or @hls or leave blank"
                     value={entry.matcher || ""}
                     onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
                   />
@@ -292,7 +292,7 @@ function RouteNodeItem({
               </div>
               <div className="border-l-2 border-zinc-800 pl-3">
                 <div className="mb-1.5 text-[11px] font-medium text-zinc-400">
-                  子路由与指令序列（按顺序匹配执行）
+                  Child Routes & Directives (evaluated in order)
                 </div>
                 <RouteTreeEditor
                   entries={entry.children || []}
@@ -306,7 +306,7 @@ function RouteNodeItem({
           {entry.kind === "matcher" && entry.matcherDef && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">匹配器名称 (@开头)</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Matcher Name (starts with @)</label>
                 <Input
                   className="font-mono"
                   value={entry.matcherDef.name}
@@ -319,7 +319,7 @@ function RouteNodeItem({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">匹配类型</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Matcher Type</label>
                 <select
                   value={entry.matcherDef.type}
                   onChange={(e) =>
@@ -330,18 +330,18 @@ function RouteNodeItem({
                   }
                   className="h-8 w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-100"
                 >
-                  <option value="path">path（路径列表）</option>
-                  <option value="path_regexp">path_regexp（正则表达式）</option>
-                  <option value="method">method（HTTP 方法）</option>
-                  <option value="header">header（请求头）</option>
-                  <option value="expression">expression（CEL 表达式）</option>
-                  <option value="not">not（取反匹配）</option>
-                  <option value="block">多条件块原文</option>
+                  <option value="path">path (path patterns)</option>
+                  <option value="path_regexp">path_regexp (regular expression)</option>
+                  <option value="method">method (HTTP methods)</option>
+                  <option value="header">header (request header)</option>
+                  <option value="expression">expression (CEL expression)</option>
+                  <option value="not">not (negated match)</option>
+                  <option value="block">Multi-condition block (raw)</option>
                 </select>
               </div>
               {entry.matcherDef.type === "block" ? (
                 <div className="sm:col-span-3">
-                  <label className="mb-1 block text-[11px] text-zinc-400">匹配器块原文</label>
+                  <label className="mb-1 block text-[11px] text-zinc-400">Raw Matcher Block</label>
                   <Textarea
                     className="font-mono"
                     value={entry.matcherDef.rawBlock || ""}
@@ -356,11 +356,11 @@ function RouteNodeItem({
               ) : (
                 <div>
                   <label className="mb-1 block text-[11px] text-zinc-400">
-                    参数（多个参数以空格分隔）
+                    Arguments (space-separated)
                   </label>
                   <Input
                     className="font-mono"
-                    placeholder="例如 /api/downloads /api/get"
+                    placeholder="e.g. /api/downloads /api/get"
                     value={(entry.matcherDef.args || []).join(" ")}
                     onChange={(e) =>
                       onChange({
@@ -388,21 +388,21 @@ function RouteNodeItem({
           {entry.kind === "import" && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">共用片段名</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Shared Snippet Name</label>
                 <Input
                   className="font-mono"
-                  placeholder="例如 bt_proxy / fs / deny_sensitive / metrics_guard"
+                  placeholder="e.g. bt_proxy / fs / deny_sensitive / metrics_guard"
                   value={entry.importName || ""}
                   onChange={(e) => onChange({ ...entry, importName: e.target.value })}
                 />
               </div>
               <div>
                 <label className="mb-1 block text-[11px] text-zinc-400">
-                  片段参数（空格分隔，如 127.0.0.1:8080）
+                  Snippet Arguments (space-separated, e.g. 127.0.0.1:8080)
                 </label>
                 <Input
                   className="font-mono"
-                  placeholder="例如 127.0.0.1:8080"
+                  placeholder="e.g. 127.0.0.1:8080"
                   value={(entry.importArgs || []).join(" ")}
                   onChange={(e) =>
                     onChange({
@@ -419,7 +419,7 @@ function RouteNodeItem({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-[11px] text-zinc-400">
-                  默认索引文件 (index，空格分隔)
+                  Default Index Files (index, space-separated)
                 </label>
                 <Input
                   className="font-mono"
@@ -447,7 +447,7 @@ function RouteNodeItem({
                       })
                     }
                   />
-                  允许目录浏览 (browse)
+                  Enable directory listing (browse)
                 </label>
               </div>
             </div>
@@ -456,7 +456,7 @@ function RouteNodeItem({
           {entry.kind === "try_files" && (
             <div>
               <label className="mb-1 block text-[11px] text-zinc-400">
-                SPA 回退路径序列（空格分隔）
+                SPA Fallback Paths (space-separated)
               </label>
               <Input
                 className="font-mono"
@@ -475,7 +475,7 @@ function RouteNodeItem({
           {entry.kind === "rewrite" && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">匹配范围</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Matcher</label>
                 <Input
                   className="font-mono"
                   value={entry.matcher || "*"}
@@ -483,7 +483,7 @@ function RouteNodeItem({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">重写目标路径</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Rewrite Target Path</label>
                 <Input
                   className="font-mono"
                   value={entry.rewriteTo || ""}
@@ -496,16 +496,16 @@ function RouteNodeItem({
           {entry.kind === "redir" && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">匹配器（可选）</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Matcher (optional)</label>
                 <Input
                   className="font-mono"
-                  placeholder="留空代表全匹配"
+                  placeholder="Leave blank to match all"
                   value={entry.matcher || ""}
                   onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">目标 URL</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Target URL</label>
                 <Input
                   className="font-mono"
                   placeholder="https://board.noy.asia"
@@ -514,7 +514,7 @@ function RouteNodeItem({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">状态码</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Status Code</label>
                 <Input
                   className="font-mono"
                   placeholder="302 / 301 / permanent"
@@ -530,18 +530,18 @@ function RouteNodeItem({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-[11px] text-zinc-400">
-                    匹配器（可选，如 @mp4_get）
+                    Matcher (optional, e.g. @mp4_get)
                   </label>
                   <Input
                     className="font-mono"
-                    placeholder="留空或填写 @matcher"
+                    placeholder="Leave blank or enter @matcher"
                     value={entry.matcher || ""}
                     onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
                   />
                 </div>
               </div>
               <HeaderOpsEditor
-                label="响应头规则 (header)"
+                label="Response Header Rules (header)"
                 ops={entry.header?.ops || []}
                 onChange={(ops) =>
                   onChange({
@@ -559,19 +559,19 @@ function RouteNodeItem({
           {entry.kind === "respond" && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">匹配器（可选）</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Matcher (optional)</label>
                 <Input
                   className="font-mono"
-                  placeholder="例如 @metrics_denied"
+                  placeholder="e.g. @metrics_denied"
                   value={entry.matcher || ""}
                   onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">响应体（可选）</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">Response Body (optional)</label>
                 <Input
                   className="font-mono"
-                  placeholder={`例如 {"status": "ok"}`}
+                  placeholder={`e.g. {"status": "ok"}`}
                   value={entry.respond?.body || ""}
                   onChange={(e) =>
                     onChange({
@@ -582,7 +582,7 @@ function RouteNodeItem({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">HTTP 状态码</label>
+                <label className="mb-1 block text-[11px] text-zinc-400">HTTP Status Code</label>
                 <Input
                   className="font-mono"
                   placeholder="200 / 403 / 404"
@@ -601,11 +601,11 @@ function RouteNodeItem({
           {entry.kind === "metrics" && (
             <div>
               <label className="mb-1 block text-[11px] text-zinc-400">
-                指标路径匹配器（可选，位于 handle /metrics* 内可留空）
+                Metrics Path Matcher (optional; leave blank inside handle /metrics*)
               </label>
               <Input
                 className="font-mono"
-                placeholder="留空或 /metrics"
+                placeholder="Leave blank or /metrics"
                 value={entry.matcher || ""}
                 onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
               />
@@ -615,7 +615,7 @@ function RouteNodeItem({
           {entry.kind === "raw" && (
             <div>
               <label className="mb-1 block text-[11px] text-zinc-400">
-                指令原文（完整保留插件指令语法）
+                Raw Directive (preserves exact plugin directive syntax)
               </label>
               <Textarea
                 className="font-mono"
@@ -666,11 +666,11 @@ function ReverseProxyFields({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="sm:col-span-2">
           <label className="mb-1 block text-[11px] text-zinc-400">
-            反代上游地址 (Upstreams，多个地址用空格分隔)
+            Upstream Addresses (space-separated)
           </label>
           <Input
             className="font-mono"
-            placeholder="127.0.0.1:8080 或 https://arsfy.bearblog.dev"
+            placeholder="127.0.0.1:8080 or https://arsfy.bearblog.dev"
             value={(proxy.upstreams || []).join(" ")}
             onChange={(e) =>
               onChange(matcher, {
@@ -682,11 +682,11 @@ function ReverseProxyFields({
         </div>
         <div>
           <label className="mb-1 block text-[11px] text-zinc-400">
-            流式刷新间隔 (flush_interval)
+            Stream Flush Interval (flush_interval)
           </label>
           <Input
             className="font-mono"
-            placeholder="例如 -1（立即刷新）"
+            placeholder="e.g. -1 (flush immediately)"
             value={proxy.flushInterval || ""}
             onChange={(e) => onChange(matcher, { ...proxy, flushInterval: e.target.value })}
           />
@@ -696,33 +696,33 @@ function ReverseProxyFields({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label className="mb-1 block text-[11px] text-zinc-400">
-            上游 Host 头 (header_up Host)
+            Upstream Host Header (header_up Host)
           </label>
           <Input
             className="font-mono"
-            placeholder="{upstream_hostport} 或自定义域名"
+            placeholder="{upstream_hostport} or custom domain"
             value={hostValue}
             onChange={(e) => setHostValue(e.target.value)}
           />
         </div>
         <div>
           <label className="mb-1 block text-[11px] text-zinc-400">
-            TLS SNI 域名 (tls_server_name)
+            TLS SNI Server Name (tls_server_name)
           </label>
           <Input
             className="font-mono"
-            placeholder="例如 arsfy.bearblog.dev"
+            placeholder="e.g. arsfy.bearblog.dev"
             value={proxy.transport?.tlsServerName || ""}
             onChange={(e) => updateTransport({ tlsServerName: e.target.value })}
           />
         </div>
         <div>
           <label className="mb-1 block text-[11px] text-zinc-400">
-            引入片段 (如 bt_proxy_headers)
+            Imported Snippets (e.g. bt_proxy_headers)
           </label>
           <Input
             className="font-mono"
-            placeholder="留空或填写 bt_proxy_headers"
+            placeholder="Leave blank or enter bt_proxy_headers"
             value={(proxy.imports || []).map((i) => i.name).join(" ")}
             onChange={(e) => {
               const names = e.target.value.trim() ? e.target.value.trim().split(/\s+/) : []
@@ -741,28 +741,28 @@ function ReverseProxyFields({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-[11px] text-zinc-400">连接超时 (dial_timeout)</label>
+          <label className="mb-1 block text-[11px] text-zinc-400">Connect Timeout (dial_timeout)</label>
           <Input
             className="font-mono"
-            placeholder="例如 60s / 10m / 6000s"
+            placeholder="e.g. 60s / 10m / 6000s"
             value={proxy.transport?.dialTimeout || ""}
             onChange={(e) => updateTransport({ dialTimeout: e.target.value })}
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] text-zinc-400">读取超时 (read_timeout)</label>
+          <label className="mb-1 block text-[11px] text-zinc-400">Read Timeout (read_timeout)</label>
           <Input
             className="font-mono"
-            placeholder="例如 300s / 15m"
+            placeholder="e.g. 300s / 15m"
             value={proxy.transport?.readTimeout || ""}
             onChange={(e) => updateTransport({ readTimeout: e.target.value })}
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] text-zinc-400">写入超时 (write_timeout)</label>
+          <label className="mb-1 block text-[11px] text-zinc-400">Write Timeout (write_timeout)</label>
           <Input
             className="font-mono"
-            placeholder="例如 300s / 15m"
+            placeholder="e.g. 300s / 15m"
             value={proxy.transport?.writeTimeout || ""}
             onChange={(e) => updateTransport({ writeTimeout: e.target.value })}
           />
@@ -770,13 +770,13 @@ function ReverseProxyFields({
       </div>
 
       <HeaderOpsEditor
-        label="向上游发送请求头 (header_up)"
+        label="Upstream Request Headers (header_up)"
         ops={proxy.headersUp || []}
         onChange={(headersUp) => onChange(matcher, { ...proxy, headersUp })}
       />
 
       <HeaderOpsEditor
-        label="向下游返回响应头 (header_down)"
+        label="Downstream Response Headers (header_down)"
         ops={proxy.headersDown || []}
         onChange={(headersDown) => onChange(matcher, { ...proxy, headersDown })}
       />
@@ -803,7 +803,7 @@ function HeaderOpsEditor({
           size="sm"
           onClick={() => onChange([...ops, { op: "set", field: "X-Custom", value: "" }])}
         >
-          <Plus className="h-3 w-3" /> 添加头规则
+          <Plus className="h-3 w-3" /> Add Header Rule
         </Button>
       </div>
       {ops.map((item, idx) => (
@@ -817,13 +817,13 @@ function HeaderOpsEditor({
             }}
             className="h-7 rounded border border-zinc-800 bg-zinc-950 px-1.5 text-[11px] text-zinc-200"
           >
-            <option value="set">设置</option>
-            <option value="add">追加 (+)</option>
-            <option value="delete">移除 (-)</option>
+            <option value="set">Set</option>
+            <option value="add">Add (+)</option>
+            <option value="delete">Delete (-)</option>
           </select>
           <Input
             className="h-7 font-mono text-[11px]"
-            placeholder="Header 名称"
+            placeholder="Header name"
             value={item.field}
             onChange={(e) => {
               const next = [...ops]
@@ -833,7 +833,7 @@ function HeaderOpsEditor({
           />
           <Input
             className="h-7 font-mono text-[11px]"
-            placeholder={item.op === "delete" ? "无需填写值" : "Header 值"}
+            placeholder={item.op === "delete" ? "No value required" : "Header value"}
             disabled={item.op === "delete"}
             value={item.op === "delete" ? "" : item.value || ""}
             onChange={(e) => {

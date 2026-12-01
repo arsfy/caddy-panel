@@ -6,7 +6,7 @@ export function UnifiedTextDiff({ unified }: { unified: string }) {
   if (!unified || !unified.trim()) {
     return (
       <div className="py-6 text-center text-xs text-zinc-500">
-        当前内容与基准版本完全一致（无字节差异）
+        Identical to base version (no byte differences)
       </div>
     )
   }
@@ -38,7 +38,7 @@ export function FileDiffList({ diffs }: { diffs: FileDiff[] }) {
   if (!diffs || diffs.length === 0) {
     return (
       <div className="rounded-md border border-zinc-800/80 bg-zinc-950/50 py-8 text-center text-xs text-zinc-500">
-        与当前运行版本相比没有任何文件变更
+        No file changes compared to the active running revision
       </div>
     )
   }
@@ -55,7 +55,7 @@ export function FileDiffList({ diffs }: { diffs: FileDiff[] }) {
                   d.status === "added" ? "emerald" : d.status === "deleted" ? "red" : "amber"
                 }
               >
-                {d.status === "added" ? "新增" : d.status === "deleted" ? "删除" : "修改"}
+                {d.status === "added" ? "Added" : d.status === "deleted" ? "Deleted" : "Modified"}
               </Badge>
             </div>
             <div className="flex items-center gap-2 font-mono text-[11px]">

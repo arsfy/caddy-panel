@@ -58,7 +58,7 @@ export function GlobalEditor({
       }
       setMode(target)
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "解析主配置文件失败", true)
+      onNotify(err instanceof Error ? err.message : "Failed to parse main Caddyfile", true)
     }
   }
 
@@ -81,10 +81,10 @@ export function GlobalEditor({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/90 bg-zinc-950 px-5 py-3">
         <div className="flex items-center gap-2.5">
           <span className="font-mono text-sm font-semibold text-zinc-100">
-            Caddyfile（全局选项与共用片段）
+            Caddyfile (Global Options & Shared Snippets)
           </span>
-          {file.modified && <Badge variant="amber">草稿已改</Badge>}
-          {dirtyMode !== "none" && <Badge variant="default">未保存编辑</Badge>}
+          {file.modified && <Badge variant="amber">Draft Modified</Badge>}
+          {dirtyMode !== "none" && <Badge variant="default">Unsaved Edits</Badge>}
         </div>
 
         <div className="flex items-center gap-2">
@@ -96,7 +96,7 @@ export function GlobalEditor({
                 mode === "visual" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              <Sliders className="h-3.5 w-3.5" /> 可视化配置
+              <Sliders className="h-3.5 w-3.5" /> Visual Editor
             </button>
             <button
               type="button"
@@ -105,7 +105,7 @@ export function GlobalEditor({
                 mode === "raw" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              <FileCode2 className="h-3.5 w-3.5" /> Caddyfile 原文
+              <FileCode2 className="h-3.5 w-3.5" /> Raw Caddyfile
             </button>
             <button
               type="button"
@@ -114,13 +114,13 @@ export function GlobalEditor({
                 mode === "diff" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              <GitCompare className="h-3.5 w-3.5" /> 变更对比
+              <GitCompare className="h-3.5 w-3.5" /> Diff
             </button>
           </div>
 
           <Button size="sm" disabled={saving} onClick={handleSave}>
             <Save className="h-3.5 w-3.5" />
-            {saving ? "保存中..." : "保存草稿"}
+            {saving ? "Saving..." : "Save Draft"}
           </Button>
         </div>
       </div>
@@ -132,7 +132,7 @@ export function GlobalEditor({
             <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2 rounded-md border border-zinc-800 bg-zinc-950/50 p-4">
                 <label className="block text-xs font-medium text-zinc-200">
-                  ACME 证书联系邮箱 (email)
+                  ACME Contact Email (email)
                 </label>
                 <Input
                   className="font-mono"
@@ -145,7 +145,7 @@ export function GlobalEditor({
               <div className="space-y-3 rounded-md border border-zinc-800 bg-zinc-950/50 p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-zinc-200">
-                    全局 Prometheus 指标采集 (metrics)
+                    Global Prometheus Metrics (metrics)
                   </span>
                   <Switch
                     checked={gv.metrics.enabled}
@@ -162,7 +162,7 @@ export function GlobalEditor({
                         updateGv({ metrics: { ...gv.metrics, perHost } })
                       }
                     />
-                    按域名拆分指标维度 (per_host)
+                    Split metrics by host (per_host)
                   </label>
                 )}
               </div>
@@ -173,10 +173,10 @@ export function GlobalEditor({
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    可信代理与客户端 IP 头 (servers / trusted_proxies)
+                    Trusted Proxies & Client IP Headers (servers / trusted_proxies)
                   </h3>
                   <p className="text-[11px] text-zinc-500">
-                    combine 与 cloudflare 模式依赖基础镜像或构建器中的对应 IP 源插件
+                    combine and cloudflare modes require the corresponding IP source plugins in the base image or custom build
                   </p>
                 </div>
                 <Switch
@@ -196,7 +196,7 @@ export function GlobalEditor({
               {gv.servers.enabled && (
                 <div className="grid grid-cols-1 gap-3 rounded-md border border-zinc-800 bg-zinc-950/50 p-4 md:grid-cols-3">
                   <div>
-                    <label className="mb-1 block text-[11px] text-zinc-400">可信代理源模式</label>
+                    <label className="mb-1 block text-[11px] text-zinc-400">Trusted Proxy Source Mode</label>
                     <select
                       value={gv.servers.trustedMode || "combine"}
                       onChange={(e) =>
@@ -206,10 +206,10 @@ export function GlobalEditor({
                       }
                       className="h-8 w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-100"
                     >
-                      <option value="combine">combine（组合 Cloudflare + 静态网段）</option>
-                      <option value="cloudflare">仅 Cloudflare IP</option>
-                      <option value="static">仅 static 静态网段</option>
-                      <option value="none">不配置 trusted_proxies</option>
+                      <option value="combine">combine (Cloudflare + static ranges)</option>
+                      <option value="cloudflare">Cloudflare IPs only</option>
+                      <option value="static">Static IP ranges only</option>
+                      <option value="none">Disable trusted_proxies</option>
                     </select>
                   </div>
 
@@ -222,7 +222,7 @@ export function GlobalEditor({
                             updateGv({ servers: { ...gv.servers, useCloudflare } })
                           }
                         />
-                        包含 Cloudflare 官方网段
+                        Include official Cloudflare IP ranges
                       </label>
                     </div>
                   )}
@@ -231,7 +231,7 @@ export function GlobalEditor({
                     gv.servers.trustedMode === "static") && (
                     <div>
                       <label className="mb-1 block text-[11px] text-zinc-400">
-                        静态可信网段（空格分隔）
+                        Static Trusted Ranges (space-separated)
                       </label>
                       <Input
                         className="font-mono"
@@ -253,7 +253,7 @@ export function GlobalEditor({
 
                   <div className="md:col-span-3">
                     <label className="mb-1 block text-[11px] text-zinc-400">
-                      客户端真实 IP 请求头优先级 (client_ip_headers，空格分隔)
+                      Client IP Header Priority (client_ip_headers, space-separated)
                     </label>
                     <Input
                       className="font-mono"
@@ -280,10 +280,10 @@ export function GlobalEditor({
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    全局日志策略 (log)
+                    Global Logging Policies (log)
                   </h3>
                   <p className="text-[11px] text-zinc-500">
-                    注意：修改同一日志文件路径的滚动参数（roll_size / roll_keep）在发布时需确认重启 Caddy 子进程
+                    Note: Changing log rotation parameters (roll_size / roll_keep) for an existing log file path requires confirming a Caddy subprocess restart on publish
                   </p>
                 </div>
                 <Button
@@ -303,7 +303,7 @@ export function GlobalEditor({
                     updateGv({ logs: next })
                   }}
                 >
-                  <Plus className="h-3.5 w-3.5" /> 新增全局日志规则
+                  <Plus className="h-3.5 w-3.5" /> Add Global Log Policy
                 </Button>
               </div>
 
@@ -315,7 +315,7 @@ export function GlobalEditor({
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-xs font-medium text-emerald-400">
-                        log {lg.name || "(未命名)"}
+                        log {lg.name || "(unnamed)"}
                       </span>
                       <Button
                         type="button"
@@ -330,7 +330,7 @@ export function GlobalEditor({
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                       <div>
-                        <label className="mb-1 block text-[11px] text-zinc-400">日志器名称</label>
+                        <label className="mb-1 block text-[11px] text-zinc-400">Logger Name</label>
                         <Input
                           className="font-mono"
                           value={lg.name}
@@ -343,7 +343,7 @@ export function GlobalEditor({
                       </div>
                       <div className="sm:col-span-2">
                         <label className="mb-1 block text-[11px] text-zinc-400">
-                          输出文件路径 (output file，留空则不写文件)
+                          Output File Path (output file, leave blank to omit file output)
                         </label>
                         <Input
                           className="font-mono"
@@ -386,7 +386,7 @@ export function GlobalEditor({
                       </div>
                       <div className="sm:col-span-2">
                         <label className="mb-1 block text-[11px] text-zinc-400">
-                          包含模块 (include，空格分隔)
+                          Included Modules (include, space-separated)
                         </label>
                         <Input
                           className="font-mono"
@@ -406,7 +406,7 @@ export function GlobalEditor({
                       </div>
                       <div className="sm:col-span-2">
                         <label className="mb-1 block text-[11px] text-zinc-400">
-                          排除模块 (exclude，空格分隔)
+                          Excluded Modules (exclude, space-separated)
                         </label>
                         <Input
                           className="font-mono"
@@ -435,10 +435,10 @@ export function GlobalEditor({
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    共用片段定义 Snippets ((common) / (fs) / (bt_proxy) / (metrics_guard) 等)
+                    Shared Snippets ((common) / (fs) / (bt_proxy) / (metrics_guard), etc.)
                   </h3>
                   <p className="text-[11px] text-zinc-500">
-                    所有站点均可通过 import 引用以下片段，支持 {"{args[0]}"} 占位符
+                    All sites can import these snippets; {"{args[0]}"} placeholders are supported
                   </p>
                 </div>
                 <Button
@@ -454,7 +454,7 @@ export function GlobalEditor({
                     })
                   }
                 >
-                  <Plus className="h-3.5 w-3.5" /> 新增共用片段
+                  <Plus className="h-3.5 w-3.5" /> Add Snippet
                 </Button>
               </div>
 
@@ -511,8 +511,8 @@ export function GlobalEditor({
         {mode === "raw" && (
           <div className="mx-auto max-w-5xl space-y-2">
             <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>直接编辑主配置文件 Caddyfile 原文</span>
-              <span className="font-mono">{rawText.split("\n").length} 行</span>
+              <span>Edit main Caddyfile directly</span>
+              <span className="font-mono">{rawText.split("\n").length} lines</span>
             </div>
             <Textarea
               className="min-h-[560px] font-mono text-xs leading-5"

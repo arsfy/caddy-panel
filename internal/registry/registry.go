@@ -105,7 +105,7 @@ func (s *Service) Search(ctx context.Context, searchQuery string, forceRefresh b
 				offlineStale = true
 				offlineErrStr = err.Error()
 			} else {
-				return nil, fmt.Errorf("无法获取官方插件清单且尚无本地缓存: %w", err)
+				return nil, fmt.Errorf("unable to fetch official plugin catalog and no local cache is available: %w", err)
 			}
 		}
 	} else {

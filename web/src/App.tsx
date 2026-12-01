@@ -88,7 +88,7 @@ export default function App() {
       }
       return ov
     } catch (err) {
-      notify(err instanceof Error ? err.message : "加载工作区失败", true)
+      notify(err instanceof Error ? err.message : "Failed to load workspace", true)
       return null
     }
   }, [selectedSitePath, notify])
@@ -140,7 +140,7 @@ export default function App() {
       setAuthenticated(true)
       setLoginPass("")
     } catch (err) {
-      setLoginError(err instanceof Error ? err.message : "登录失败")
+      setLoginError(err instanceof Error ? err.message : "Sign-in failed")
     } finally {
       setLoginLoading(false)
     }
@@ -164,9 +164,9 @@ export default function App() {
       setDraft(ov)
       const refreshed = await api.getDraftFile(currentFile.path)
       setCurrentFile(refreshed)
-      notify(`已保存 ${currentFile.path} 至草稿 v${ov.draftVersion}`)
+      notify(`Saved ${currentFile.path} to draft v${ov.draftVersion}`)
     } catch (err) {
-      notify(err instanceof Error ? err.message : "保存失败", true)
+      notify(err instanceof Error ? err.message : "Save failed", true)
       await loadWorkspace()
     } finally {
       setSaving(false)
@@ -185,9 +185,9 @@ export default function App() {
       setDraft(ov)
       const refreshed = await api.getDraftFile("Caddyfile")
       setCurrentFile(refreshed)
-      notify(`已保存主配置 Caddyfile 至草稿 v${ov.draftVersion}`)
+      notify(`Saved main Caddyfile to draft v${ov.draftVersion}`)
     } catch (err) {
-      notify(err instanceof Error ? err.message : "保存失败", true)
+      notify(err instanceof Error ? err.message : "Save failed", true)
       await loadWorkspace()
     } finally {
       setSaving(false)
@@ -206,9 +206,9 @@ export default function App() {
       setDraft(ov)
       const refreshed = await api.getDraftFile(path)
       setCurrentFile(refreshed)
-      notify(`已保存 ${path} 原文至草稿 v${ov.draftVersion}`)
+      notify(`Saved raw ${path} to draft v${ov.draftVersion}`)
     } catch (err) {
-      notify(err instanceof Error ? err.message : "保存失败", true)
+      notify(err instanceof Error ? err.message : "Save failed", true)
       await loadWorkspace()
     } finally {
       setSaving(false)
@@ -228,9 +228,9 @@ export default function App() {
       const nextSite = ov.sites[0]?.path || ""
       setSelectedSitePath(nextSite)
       if (!nextSite) setCurrentFile(null)
-      notify(`已从草稿删除 ${path}`)
+      notify(`Removed ${path} from draft`)
     } catch (err) {
-      notify(err instanceof Error ? err.message : "删除站点失败", true)
+      notify(err instanceof Error ? err.message : "Failed to delete site", true)
     } finally {
       setSaving(false)
     }
@@ -267,9 +267,9 @@ export default function App() {
       setNav("sites")
       setSelectedSitePath(created.path)
       setCurrentFile(created)
-      notify(`站点 ${created.path} 已创建`)
+      notify(`Site ${created.path} created`)
     } catch (err) {
-      notify(err instanceof Error ? err.message : "创建站点失败", true)
+      notify(err instanceof Error ? err.message : "Failed to create site", true)
     } finally {
       setSaving(false)
     }
@@ -288,16 +288,16 @@ export default function App() {
           setCurrentFile(await api.getDraftFile(target))
         }
       }
-      notify("草稿已重置至当前生效修订")
+      notify("Draft reset to active revision")
     } catch (err) {
-      notify(err instanceof Error ? err.message : "重置草稿失败", true)
+      notify(err instanceof Error ? err.message : "Failed to reset draft", true)
     }
   }
 
   if (!authChecked) {
     return (
       <div className="flex h-screen items-center justify-center bg-zinc-950 text-xs text-zinc-500">
-        正在初始化控制面板...
+        Initializing control plane...
       </div>
     )
   }
@@ -313,15 +313,15 @@ export default function App() {
                 127.0.0.1:18090
               </span>
             </div>
-            <h1 className="text-lg font-semibold text-zinc-100">Caddy 管理面板</h1>
+            <h1 className="text-lg font-semibold text-zinc-100">Caddy Control Panel</h1>
             <p className="text-xs text-zinc-400">
-              单管理员认证（初始密码哈希由 Docker Compose Secret 注入）
+              Single-admin authentication (initial password hash injected via Docker Compose Secret)
             </p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-3.5">
             <div>
-              <label className="mb-1 block text-xs text-zinc-300">管理员账号</label>
+              <label className="mb-1 block text-xs text-zinc-300">Admin Username</label>
               <Input
                 value={loginUser}
                 onChange={(e) => setLoginUser(e.target.value)}
@@ -329,12 +329,12 @@ export default function App() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-300">管理员密码</label>
+              <label className="mb-1 block text-xs text-zinc-300">Admin Password</label>
               <Input
                 type="password"
                 value={loginPass}
                 onChange={(e) => setLoginPass(e.target.value)}
-                placeholder="输入管理员密码"
+                placeholder="Enter admin password"
                 autoComplete="current-password"
               />
             </div>
@@ -344,7 +344,7 @@ export default function App() {
               </div>
             )}
             <Button type="submit" className="w-full" disabled={loginLoading}>
-              {loginLoading ? "正在验证..." : "登录管理面板"}
+              {loginLoading ? "Verifying..." : "Sign In"}
             </Button>
           </form>
         </div>
@@ -382,7 +382,7 @@ export default function App() {
               }`}
             >
               <Globe className="h-3.5 w-3.5" />
-              站点管理 ({draft?.sites.length || 0})
+              Sites ({draft?.sites.length || 0})
             </button>
             <button
               type="button"
@@ -394,7 +394,7 @@ export default function App() {
               }`}
             >
               <Settings2 className="h-3.5 w-3.5" />
-              全局与片段
+              Global & Snippets
               {draft?.mainModified && (
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
               )}
@@ -409,7 +409,7 @@ export default function App() {
               }`}
             >
               <Boxes className="h-3.5 w-3.5" />
-              插件与构建器
+              Plugins & Builder
             </button>
             <button
               type="button"
@@ -421,7 +421,7 @@ export default function App() {
               }`}
             >
               <Activity className="h-3.5 w-3.5" />
-              历史回滚与审计
+              History & Audit
             </button>
           </nav>
         </div>
@@ -432,21 +432,21 @@ export default function App() {
               {runtime?.supervisor?.caddyVersion || runtime?.activeBinary?.caddyVersion || "Caddy"}
             </Badge>
             <span className="font-mono text-[11px]">
-              生效 #{draft?.activeRevision ?? 1} · 草稿 v{draft?.draftVersion ?? 1}
+              Active #{draft?.activeRevision ?? 1} · Draft v{draft?.draftVersion ?? 1}
             </span>
           </div>
 
           {draft?.hasUnpublishedChanges && (
-            <Button variant="ghost" size="sm" onClick={handleResetDraft} title="丢弃未发布变更">
-              <RotateCcw className="h-3.5 w-3.5" /> 重置草稿
+            <Button variant="ghost" size="sm" onClick={handleResetDraft} title="Discard unpublished changes">
+              <RotateCcw className="h-3.5 w-3.5" /> Reset Draft
             </Button>
           )}
 
           <Button size="sm" onClick={() => setPublishOpen(true)}>
             <UploadCloud className="h-3.5 w-3.5" />
-            校验并发布
+            Validate & Publish
             {draft?.hasUnpublishedChanges && (
-              <span className="ml-0.5 rounded bg-zinc-950/30 px-1 text-[10px]">待发布</span>
+              <span className="ml-0.5 rounded bg-zinc-950/30 px-1 text-[10px]">Pending</span>
             )}
           </Button>
 
@@ -454,7 +454,7 @@ export default function App() {
             variant="ghost"
             size="icon"
             onClick={handleLogout}
-            title={`退出登录 (${username})`}
+            title={`Sign out (${username})`}
           >
             <LogOut className="h-3.5 w-3.5" />
           </Button>
@@ -467,12 +467,11 @@ export default function App() {
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-red-400" />
             <span>
-              检测到冲突：当前草稿基于旧修订 #{draft.baseRevision}，而线上最新活跃修订已变更为 #
-              {draft.activeRevision}。过期草稿禁止直接覆盖发布。
+              Conflict detected: Current draft is based on revision #{draft.baseRevision}, while the active revision has advanced to #{draft.activeRevision}. Publishing a stale draft is blocked to prevent overwriting live changes.
             </span>
           </div>
           <Button variant="secondary" size="sm" onClick={handleResetDraft}>
-            同步草稿至最新修订 #{draft.activeRevision}
+            Sync Draft to Revision #{draft.activeRevision}
           </Button>
         </div>
       )}
@@ -499,7 +498,7 @@ export default function App() {
               <div className="space-y-2 border-b border-zinc-800/80 p-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-zinc-300">
-                    站点配置文件 ({filteredSites.length})
+                    Site Files ({filteredSites.length})
                   </span>
                   <Button
                     size="sm"
@@ -512,14 +511,14 @@ export default function App() {
                       setNewSiteOpen(true)
                     }}
                   >
-                    <Plus className="h-3.5 w-3.5" /> 新增站点
+                    <Plus className="h-3.5 w-3.5" /> New Site
                   </Button>
                 </div>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
                   <Input
                     className="h-7 pl-7 text-xs"
-                    placeholder="过滤域名或文件名..."
+                    placeholder="Filter by domain or filename..."
                     value={siteFilter}
                     onChange={(e) => setSiteFilter(e.target.value)}
                   />
@@ -552,13 +551,13 @@ export default function App() {
                         </span>
                         <div className="flex shrink-0 items-center gap-1">
                           {s.blockCount > 1 && (
-                            <Badge variant="zinc">{s.blockCount} 块</Badge>
+                            <Badge variant="zinc">{s.blockCount} blocks</Badge>
                           )}
-                          {s.disabled && <Badge variant="amber">停用</Badge>}
+                          {s.disabled && <Badge variant="amber">Disabled</Badge>}
                           {s.modified && (
                             <span
                               className="h-2 w-2 rounded-full bg-amber-400"
-                              title="草稿已修改"
+                              title="Draft modified"
                             />
                           )}
                         </div>
@@ -594,7 +593,7 @@ export default function App() {
                 />
               ) : (
                 <div className="flex h-full items-center justify-center text-xs text-zinc-500">
-                  请从左侧选择要编辑的站点文件
+                  Select a site file from the sidebar to edit
                 </div>
               )}
             </main>
@@ -613,7 +612,7 @@ export default function App() {
               />
             ) : (
               <div className="flex h-full items-center justify-center text-xs text-zinc-500">
-                正在加载主配置文件...
+                Loading main Caddyfile...
               </div>
             )}
           </main>
@@ -642,24 +641,24 @@ export default function App() {
       <Dialog open={newSiteOpen} onOpenChange={setNewSiteOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{copySourcePath ? `复制站点 (${copySourcePath})` : "新增站点配置"}</DialogTitle>
+            <DialogTitle>{copySourcePath ? `Duplicate Site (${copySourcePath})` : "Create Site"}</DialogTitle>
             <DialogDescription>
-              新站点文件将保存在草稿的 sites/*.caddy 目录下，经主配置 import sites/*.caddy 自动引入。
+              New site files are saved under sites/*.caddy in the draft and automatically included via import sites/*.caddy in the main Caddyfile.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-xs">
             <div>
-              <label className="mb-1 block text-zinc-300">站点文件名</label>
+              <label className="mb-1 block text-zinc-300">Site Filename</label>
               <Input
                 className="font-mono"
-                placeholder="例如 app.noy.asia（自动补全 .caddy）"
+                placeholder="e.g. app.noy.asia (.caddy appended automatically)"
                 value={newSiteName}
                 onChange={(e) => setNewSiteName(e.target.value)}
               />
             </div>
             <div>
               <label className="mb-1 block text-zinc-300">
-                监听域名（逗号或空格分隔，可选）
+                Site Addresses (comma- or space-separated, optional)
               </label>
               <Input
                 className="font-mono"
@@ -671,7 +670,7 @@ export default function App() {
             {!copySourcePath && (
               <>
                 <div>
-                  <label className="mb-1 block text-zinc-300">初始模板类型</label>
+                  <label className="mb-1 block text-zinc-300">Initial Template</label>
                   <select
                     value={newSiteMode}
                     onChange={(e) => {
@@ -684,24 +683,24 @@ export default function App() {
                     }}
                     className="h-8 w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-100"
                   >
-                    <option value="proxy">反向代理站点 (bt_proxy)</option>
-                    <option value="static">静态文件目录站点 (root + fs)</option>
-                    <option value="spa">单页应用站点 (SPA try_files 回退)</option>
-                    <option value="redirect">HTTP 重定向站点 (redir)</option>
+                    <option value="proxy">Reverse Proxy (bt_proxy)</option>
+                    <option value="static">Static File Directory (root + fs)</option>
+                    <option value="spa">Single-Page Application (SPA try_files fallback)</option>
+                    <option value="redirect">HTTP Redirect (redir)</option>
                   </select>
                 </div>
                 {!hostDirectory && (
                   <div>
                     <label className="mb-1 block text-zinc-300">
                       {newSiteMode === "proxy"
-                        ? "上游地址"
+                        ? "Upstream Address"
                         : newSiteMode === "redirect"
-                          ? "重定向目标 URL"
-                          : "Caddy 容器内的站点根目录"}
+                          ? "Redirect Target URL"
+                          : "Site Root Path in Caddy Container"}
                     </label>
                     <Input
                       className="font-mono"
-                      placeholder={isFileSite ? "留空使用 /srv/sites/<站点名>" : undefined}
+                      placeholder={isFileSite ? "Leave blank to use /srv/sites/<site-name>" : undefined}
                       value={newSiteTarget}
                       onChange={(e) => setNewSiteTarget(e.target.value)}
                     />
@@ -715,10 +714,10 @@ export default function App() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" disabled={saving} onClick={() => setNewSiteOpen(false)}>
-              取消
+              Cancel
             </Button>
             <Button disabled={saving || !newSiteName.trim()} onClick={handleCreateOrCopySite}>
-              {saving ? "正在创建…" : "创建站点"}
+              {saving ? "Creating..." : "Create Site"}
             </Button>
           </div>
         </DialogContent>

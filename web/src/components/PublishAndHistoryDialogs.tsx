@@ -59,7 +59,7 @@ export function PublishDialog({
       .validateDraft()
       .then((res) => setReport(res))
       .catch((err) =>
-        onNotify(err instanceof Error ? err.message : "执行 Caddy 校验失败", true)
+        onNotify(err instanceof Error ? err.message : "Failed to run Caddy validation", true)
       )
       .finally(() => setLoading(false))
   }, [open])
@@ -74,16 +74,16 @@ export function PublishDialog({
         comment,
         confirmRestart,
       })
-      onNotify(`发布成功：已激活配置修订 #${rev.revisionNumber}`)
+      onNotify(`Published successfully: Activated configuration revision #${rev.revisionNumber}`)
       setComment("")
       onOpenChange(false)
       onPublished()
     } catch (err) {
       if (err instanceof ApiClientError && err.code === "RESTART_CONFIRMATION_REQUIRED") {
         if (err.validation) setReport(err.validation)
-        onNotify("请勾选确认重启 Caddy 子进程后再发布", true)
+        onNotify("Please check the box to confirm restarting the Caddy subprocess before publishing", true)
       } else {
-        onNotify(err instanceof Error ? err.message : "发布失败", true)
+        onNotify(err instanceof Error ? err.message : "Publish failed", true)
       }
     } finally {
       setPublishing(false)
@@ -94,9 +94,9 @@ export function PublishDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl">
         <DialogHeader>
-          <DialogTitle>校验与发布配置变更</DialogTitle>
+          <DialogTitle>Validate & Publish Configuration</DialogTitle>
           <DialogDescription>
-            使用当前运行版本的 Caddy 执行 adapt 与 validate；普通变更经私有 Unix Socket 热加载 (/load)，原子提交快照。
+            Runs adapt and validate using the active Caddy binary; standard changes hot-reload over the private Unix socket (/load) and commit an atomic snapshot.
           </DialogDescription>
         </DialogHeader>
 
@@ -104,7 +104,7 @@ export function PublishDialog({
           {loading && (
             <div className="flex items-center justify-center gap-2 py-12 text-xs text-zinc-400">
               <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
-              正在调用运行中的 Caddy 执行 adapt 和 validate 校验...
+              Running Caddy adapt and validate checks...
             </div>
           )}
 
@@ -115,18 +115,18 @@ export function PublishDialog({
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                     <span>
-                      Caddy adapt & validate 校验通过
+                      Caddy adapt & validate passed
                       {report.caddyVersion ? ` (${report.caddyVersion})` : ""}
                     </span>
                   </div>
                   <span className="font-mono text-[11px] text-emerald-300">
-                    共 {report.diffs?.length || 0} 个文件变更
+                    {report.diffs?.length || 0} file(s) changed
                   </span>
                 </div>
               ) : (
                 <div className="space-y-2 rounded-md border border-red-500/30 bg-red-500/10 p-3.5 text-xs text-red-200">
                   <div className="font-semibold">
-                    配置校验未通过（阶段: {report.stage || "validate"}）
+                    Configuration validation failed (stage: {report.stage || "validate"})
                   </div>
                   <div className="space-y-1.5">
                     {(report.diagnostics || []).map((d, idx) => (
@@ -152,7 +152,7 @@ export function PublishDialog({
                               onJumpToFile(d.file!)
                             }}
                           >
-                            定位文件
+                            Open File
                           </Button>
                         )}
                       </div>
@@ -165,7 +165,7 @@ export function PublishDialog({
                 <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-100">
                   <div className="flex items-center gap-2 font-semibold text-amber-300">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
-                    检测到同一路径的日志滚动参数变更，需重启 Caddy 子进程
+                    Log rotation parameters changed for an existing log file path; Caddy subprocess restart required
                   </div>
                   <div className="space-y-1 font-mono text-[11px] text-amber-200/90">
                     {(report.logRollChanges || []).slice(0, 6).map((c) => (
@@ -181,22 +181,22 @@ export function PublishDialog({
                       onChange={(e) => setConfirmRestart(e.target.checked)}
                       className="rounded border-amber-400"
                     />
-                    我已确认重启 Caddy 子进程以使新的日志滚动参数生效
+                    I confirm restarting the Caddy subprocess to apply the updated log rotation parameters
                   </label>
                 </div>
               )}
 
               <div>
-                <label className="mb-1 block text-xs text-zinc-300">发布说明（备注）</label>
+                <label className="mb-1 block text-xs text-zinc-300">Release Comment (Optional)</label>
                 <Input
-                  placeholder="例如：更新 stream 跨域响应头与 noy1 API 上游"
+                  placeholder="e.g. Update stream CORS headers and noy1 API upstream"
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                 />
               </div>
 
               <div className="space-y-2">
-                <div className="text-xs font-medium text-zinc-300">变更文件 Diff 预览</div>
+                <div className="text-xs font-medium text-zinc-300">Changed Files Diff Preview</div>
                 <FileDiffList diffs={report.diffs || []} />
               </div>
             </>
@@ -205,7 +205,7 @@ export function PublishDialog({
 
         <div className="flex justify-end gap-2 border-t border-zinc-800 pt-3">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
+            Cancel
           </Button>
           <Button
             disabled={
@@ -218,11 +218,11 @@ export function PublishDialog({
           >
             {publishing ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" /> 发布中...
+                <Loader2 className="h-4 w-4 animate-spin" /> Publishing...
               </>
             ) : (
               <>
-                <UploadCloud className="h-4 w-4" /> 确认原子发布
+                <UploadCloud className="h-4 w-4" /> Publish Atomically
               </>
             )}
           </Button>
@@ -279,7 +279,7 @@ export function HistoryAndAuditPage({
       const det = await api.getRevision(revNum)
       setRevDetail(det)
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "加载版本详情失败", true)
+      onNotify(err instanceof Error ? err.message : "Failed to load revision details", true)
     }
   }
 
@@ -287,15 +287,15 @@ export function HistoryAndAuditPage({
     setRollingBack(true)
     try {
       const created = await api.rollback(revNum, {
-        comment: `从网页回滚至修订 #${revNum}`,
+        comment: `Rolled back to revision #${revNum} from web panel`,
         confirmRestart,
       })
-      onNotify(`已成功回滚至修订 #${revNum}（生成新活跃修订 #${created.revisionNumber}）`)
+      onNotify(`Rolled back to revision #${revNum} (created active revision #${created.revisionNumber})`)
       setSelectedRev(null)
       await loadAll()
       onRolledBack()
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "回滚失败", true)
+      onNotify(err instanceof Error ? err.message : "Rollback failed", true)
     } finally {
       setRollingBack(false)
     }
@@ -308,35 +308,35 @@ export function HistoryAndAuditPage({
         {runtime && (
           <section className="grid grid-cols-1 gap-3 rounded-md border border-zinc-800 bg-zinc-950 p-4 sm:grid-cols-4">
             <div>
-              <div className="text-[11px] text-zinc-500">Caddy 进程状态</div>
+              <div className="text-[11px] text-zinc-500">Caddy Process Status</div>
               <div className="mt-1 flex items-center gap-2 text-xs font-semibold">
                 <Badge variant={runtime.supervisor?.running ? "emerald" : "red"}>
                   {runtime.supervisor?.running
-                    ? `运行中 (PID ${runtime.supervisor.pid})`
-                    : "未连接/已停止"}
+                    ? `Running (PID ${runtime.supervisor.pid})`
+                    : "Disconnected / Stopped"}
                 </Badge>
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-zinc-500">当前生效修订</div>
+              <div className="text-[11px] text-zinc-500">Active Revision</div>
               <div className="mt-1 font-mono text-xs text-zinc-100">
                 #{runtime.activeRevision?.revisionNumber ?? "—"} ·{" "}
                 {runtime.activeRevision?.source || ""}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-zinc-500">Admin 私有 Socket</div>
+              <div className="text-[11px] text-zinc-500">Private Admin Socket</div>
               <div className="mt-1 truncate font-mono text-xs text-zinc-300">
                 {runtime.supervisor?.adminSocket || "unix//run/caddy/admin.sock"}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-zinc-500">全局互斥操作锁</div>
+              <div className="text-[11px] text-zinc-500">Global Operation Lock</div>
               <div className="mt-1 text-xs">
                 {runtime.operationLock?.locked ? (
-                  <Badge variant="amber">锁定中 ({runtime.operationLock.operation})</Badge>
+                  <Badge variant="amber">Locked ({runtime.operationLock.operation})</Badge>
                 ) : (
-                  <Badge variant="zinc">空闲</Badge>
+                  <Badge variant="zinc">Idle</Badge>
                 )}
               </div>
             </div>
@@ -347,7 +347,7 @@ export function HistoryAndAuditPage({
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <History className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">配置快照历史与回滚</h2>
+            <h2 className="text-sm font-semibold text-zinc-100">Configuration Revision History & Rollback</h2>
           </div>
 
           <div className="divide-y divide-zinc-800 rounded-md border border-zinc-800 bg-zinc-950">
@@ -359,15 +359,15 @@ export function HistoryAndAuditPage({
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs font-semibold text-zinc-100">
-                      修订 #{r.revisionNumber}
+                      Revision #{r.revisionNumber}
                     </span>
-                    {r.isActive && <Badge variant="emerald">当前生效</Badge>}
+                    {r.isActive && <Badge variant="emerald">Active</Badge>}
                     <Badge variant="zinc">{r.source}</Badge>
-                    {r.restarted && <Badge variant="amber">子进程重启</Badge>}
+                    {r.restarted && <Badge variant="amber">Subprocess Restarted</Badge>}
                     <span className="text-xs text-zinc-300">{r.comment}</span>
                   </div>
                   <div className="text-[11px] text-zinc-500">
-                    操作人: {r.createdBy} · 时间: {formatTime(r.createdAt)}
+                    Author: {r.createdBy} · Time: {formatTime(r.createdAt)}
                     {r.caddyVersion ? ` · Caddy ${r.caddyVersion}` : ""}
                   </div>
                 </div>
@@ -377,7 +377,7 @@ export function HistoryAndAuditPage({
                     size="sm"
                     onClick={() => inspectRevision(r.revisionNumber)}
                   >
-                    查看快照与 Diff
+                    Inspect & Diff
                   </Button>
                 </div>
               </div>
@@ -389,7 +389,7 @@ export function HistoryAndAuditPage({
         {runtime?.supervisor?.recentLogs && runtime.supervisor.recentLogs.length > 0 && (
           <section className="space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Caddy 子进程最近输出日志
+              Recent Caddy Subprocess Logs
             </h3>
             <pre className="max-h-[200px] overflow-y-auto rounded-md border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] leading-5 text-zinc-400 whitespace-pre-wrap">
               {runtime.supervisor.recentLogs.join("\n")}
@@ -399,17 +399,17 @@ export function HistoryAndAuditPage({
 
         {/* Audit Logs */}
         <section className="space-y-3 border-t border-zinc-800 pt-6">
-          <h2 className="text-sm font-semibold text-zinc-100">操作审计记录</h2>
+          <h2 className="text-sm font-semibold text-zinc-100">Audit Log</h2>
           <div className="overflow-x-auto rounded-md border border-zinc-800 bg-zinc-950">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-800 bg-zinc-900/60 text-[11px] text-zinc-400">
                 <tr>
-                  <th className="px-3 py-2">时间</th>
-                  <th className="px-3 py-2">动作</th>
-                  <th className="px-3 py-2">对象</th>
-                  <th className="px-3 py-2">状态</th>
-                  <th className="px-3 py-2">说明</th>
-                  <th className="px-3 py-2">管理员 / IP</th>
+                  <th className="px-3 py-2">Time</th>
+                  <th className="px-3 py-2">Action</th>
+                  <th className="px-3 py-2">Target</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Summary</th>
+                  <th className="px-3 py-2">Actor / IP</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
@@ -452,9 +452,9 @@ export function HistoryAndAuditPage({
       >
         <DialogContent className="max-w-4xl">
           <DialogHeader>
-            <DialogTitle>配置快照详情：修订 #{selectedRev}</DialogTitle>
+            <DialogTitle>Snapshot Details: Revision #{selectedRev}</DialogTitle>
             <DialogDescription>
-              对比当前生效配置与目标历史版本的差异，确认无误后可原子回滚。
+              Compare the active configuration against this historical revision and roll back atomically if desired.
             </DialogDescription>
           </DialogHeader>
 
@@ -463,7 +463,7 @@ export function HistoryAndAuditPage({
               {revDetail.requiresRestart && (
                 <div className="space-y-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
                   <div className="font-semibold">
-                    回滚此版本涉及同一日志路径的滚动参数变化，需重启 Caddy 子进程
+                    Rolling back to this revision changes log rotation parameters for an existing log file path and requires restarting the Caddy subprocess
                   </div>
                   <label className="flex items-center gap-2 pt-1 cursor-pointer">
                     <input
@@ -471,7 +471,7 @@ export function HistoryAndAuditPage({
                       checked={confirmRestart}
                       onChange={(e) => setConfirmRestart(e.target.checked)}
                     />
-                    确认在回滚时重启 Caddy 子进程
+                    Confirm restarting the Caddy subprocess during rollback
                   </label>
                 </div>
               )}
@@ -481,7 +481,7 @@ export function HistoryAndAuditPage({
 
           <div className="flex justify-end gap-2 border-t border-zinc-800 pt-3">
             <Button variant="outline" onClick={() => setSelectedRev(null)}>
-              关闭
+              Close
             </Button>
             {revDetail && !revDetail.revision.isActive && (
               <Button
@@ -491,7 +491,7 @@ export function HistoryAndAuditPage({
                 onClick={() => handleRollback(revDetail.revision.revisionNumber)}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                {rollingBack ? "回滚中..." : `回滚至修订 #${revDetail.revision.revisionNumber}`}
+                {rollingBack ? "Rolling back..." : `Roll Back to Revision #${revDetail.revision.revisionNumber}`}
               </Button>
             )}
           </div>

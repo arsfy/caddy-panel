@@ -92,7 +92,7 @@ func (h *Handler) handleLogin(c *echo.Context) error {
 		Password string `json:"password"`
 	}
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "请求格式无效"})
+		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid request payload"})
 	}
 
 	rawToken, sess, err := h.authMgr.Login(
@@ -103,10 +103,10 @@ func (h *Handler) handleLogin(c *echo.Context) error {
 		c.Request().UserAgent(),
 	)
 	if err != nil {
-		h.svc.recordAudit(c.Request().Context(), "auth.login", defaultStr(req.Username, "admin"), "failed", "管理员登录失败：凭据错误", defaultStr(req.Username, "admin"), c.RealIP())
+		h.svc.recordAudit(c.Request().Context(), "auth.login", defaultStr(req.Username, "admin"), "failed", "Admin sign-in failed: invalid credentials", defaultStr(req.Username, "admin"), c.RealIP())
 		return c.JSON(http.StatusUnauthorized, map[string]any{
 			"code":    "INVALID_CREDENTIALS",
-			"message": "用户名或密码错误",
+			"message": "Invalid username or password",
 		})
 	}
 
@@ -119,7 +119,7 @@ func (h *Handler) handleLogin(c *echo.Context) error {
 		Expires:  sess.ExpiresAt,
 	})
 	actor := defaultStr(strings.TrimSpace(req.Username), "admin")
-	h.svc.recordAudit(c.Request().Context(), "auth.login", actor, "success", "管理员登录成功", actor, c.RealIP())
+	h.svc.recordAudit(c.Request().Context(), "auth.login", actor, "success", "Admin signed in", actor, c.RealIP())
 
 	return c.JSON(http.StatusOK, map[string]any{
 		"authenticated": true,
@@ -217,7 +217,7 @@ func (h *Handler) handleCreateSite(c *echo.Context) error {
 
 func (h *Handler) handleHostDirectories(c *echo.Context) error {
 	if h.svc.cfg.HostAgent == nil {
-		return respondErr(c, &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "未配置宿主机 Agent"})
+		return respondErr(c, &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "Host agent is not configured"})
 	}
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
 	defer cancel()
@@ -236,7 +236,7 @@ func hostDirectoryError(err error) *APIError {
 	if errors.As(err, &remote) {
 		return &APIError{HTTPStatus: remote.Status, Code: "HOST_DIRECTORY_FAILED", Message: remote.Message}
 	}
-	return &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "无法连接宿主机 Agent"}
+	return &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "Unable to connect to host agent"}
 }
 
 func (h *Handler) handleResetDraft(c *echo.Context) error {
@@ -280,7 +280,7 @@ func (h *Handler) handleListRevisions(c *echo.Context) error {
 func (h *Handler) handleGetRevision(c *echo.Context) error {
 	revNum, err := strconv.Atoi(c.Param("rev"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "非法修订号"})
+		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid revision number"})
 	}
 	res, err := h.svc.GetRevisionDetail(c.Request().Context(), revNum)
 	if err != nil {
@@ -292,7 +292,7 @@ func (h *Handler) handleGetRevision(c *echo.Context) error {
 func (h *Handler) handleRollback(c *echo.Context) error {
 	revNum, err := strconv.Atoi(c.Param("rev"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "非法修订号"})
+		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid revision number"})
 	}
 	var req RollbackRequest
 	_ = c.Bind(&req)

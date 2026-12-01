@@ -58,24 +58,24 @@ var (
 
 func ValidateBuildRequest(req BuildRequest) error {
 	if !reJobID.MatchString(req.JobID) {
-		return fmt.Errorf("非法任务 ID: %q", req.JobID)
+		return fmt.Errorf("invalid job ID: %q", req.JobID)
 	}
 	if req.CaddyVersion != "" && !reCaddyVersion.MatchString(req.CaddyVersion) {
-		return fmt.Errorf("非法 Caddy 版本格式: %q", req.CaddyVersion)
+		return fmt.Errorf("invalid Caddy version format: %q", req.CaddyVersion)
 	}
 	seen := make(map[string]bool)
 	for _, p := range req.Plugins {
 		pkg := strings.TrimSpace(p.PackagePath)
 		if !rePackagePath.MatchString(pkg) || strings.Contains(pkg, "..") || strings.HasPrefix(pkg, "-") {
-			return fmt.Errorf("非法插件包路径: %q", p.PackagePath)
+			return fmt.Errorf("invalid plugin package path: %q", p.PackagePath)
 		}
 		if seen[pkg] {
-			return fmt.Errorf("重复的插件包路径: %q", pkg)
+			return fmt.Errorf("duplicate plugin package path: %q", pkg)
 		}
 		seen[pkg] = true
 		ver := strings.TrimSpace(p.Version)
 		if ver != "" && !rePluginVer.MatchString(ver) {
-			return fmt.Errorf("插件 %s 的版本格式非法: %q", pkg, p.Version)
+			return fmt.Errorf("invalid version format for plugin %s: %q", pkg, p.Version)
 		}
 	}
 	return nil

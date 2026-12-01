@@ -29,7 +29,7 @@ export function HostDirectoryPicker({
       setListing(result)
       setDirectory(next)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "无法读取宿主机目录")
+      setError(err instanceof Error ? err.message : "Failed to read host directories")
     } finally {
       setLoading(false)
     }
@@ -39,8 +39,8 @@ export function HostDirectoryPicker({
     return (
       <div className="space-y-2">
         <p className="break-all font-mono text-zinc-200">{displayPath(selected)}</p>
-        {!selected.managed && <p className="text-amber-300">首次挂载此目录会重建 Caddy 容器，可能短暂中断站点服务。</p>}
-        <Button size="sm" variant="outline" onClick={() => onSelect(null)}>取消选择</Button>
+        {!selected.managed && <p className="text-amber-300">Mounting this directory for the first time will recreate the Caddy container and may briefly interrupt site traffic.</p>}
+        <Button size="sm" variant="outline" onClick={() => onSelect(null)}>Clear Selection</Button>
       </div>
     )
   }
@@ -49,7 +49,7 @@ export function HostDirectoryPicker({
     <div className="space-y-2">
       {!listing && (
         <Button size="sm" variant="outline" disabled={loading} onClick={() => browse(null)}>
-          {loading ? "正在读取目录…" : "浏览宿主机目录"}
+          {loading ? "Loading directories..." : "Browse Host Directories"}
         </Button>
       )}
       {listing && (
@@ -68,9 +68,9 @@ export function HostDirectoryPicker({
                   const parent = directory.path.split("/").slice(0, -1).join("/") || "."
                   void browse({ ...directory, path: parent })
                 }}
-              >上一级</Button>
+              >Up</Button>
               <Button size="sm" variant="secondary" disabled={loading} onClick={() => onSelect(directory)}>
-                选择此目录
+                Select Directory
               </Button>
               <span className="w-full break-all font-mono text-zinc-300">{displayPath(directory)}</span>
             </div>
@@ -98,7 +98,7 @@ export function HostDirectoryPicker({
                   onClick={() => browse({ root: root.path, path: ".", managed: root.managed })}
                 >{root.path}</button>
               ))}
-            {directory && listing.names.length === 0 && <p className="text-zinc-400">此目录没有子目录。</p>}
+            {directory && listing.names.length === 0 && <p className="text-zinc-400">No subdirectories in this directory.</p>}
           </div>
         </div>
       )}

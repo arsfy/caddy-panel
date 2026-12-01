@@ -281,7 +281,7 @@ func (m *Manager) Middleware() echo.MiddlewareFunc {
 			if err != nil {
 				return c.JSON(http.StatusUnauthorized, map[string]any{
 					"code":    "UNAUTHORIZED",
-					"message": "请先登录管理面板",
+					"message": "Please sign in to the control panel first",
 				})
 			}
 
@@ -292,7 +292,7 @@ func (m *Manager) Middleware() echo.MiddlewareFunc {
 				if subtle.ConstantTimeCompare([]byte(csrf), []byte(sc.CSRFToken)) != 1 {
 					return c.JSON(http.StatusForbidden, map[string]any{
 						"code":    "CSRF_INVALID",
-						"message": "CSRF 令牌无效或已过期，请刷新页面重试",
+						"message": "Invalid or expired CSRF token; please refresh the page and try again",
 					})
 				}
 			}
