@@ -23,6 +23,12 @@ Run the installer on a Linux host (Debian/Ubuntu, RHEL/Fedora or compatible):
 bash <(curl -Lso- https://github.com/arsfy/caddy-panel/releases/latest/download/install.sh)
 ```
 
+or full path mode:
+
+```bash
+bash <(curl -Lso- https://github.com/arsfy/caddy-panel/releases/latest/download/install.sh) --host-paths any
+```
+
 ### Upgrade
 
 ```bash

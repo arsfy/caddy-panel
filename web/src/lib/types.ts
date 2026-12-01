@@ -355,6 +355,7 @@ export type HostDirectoryListing = {
   /** Whether the listed directory itself may be selected (and why not). */
   selectable?: boolean
   reason?: string
+  listingError?: string
 }
 
 export type ExportSource = "draft" | "active" | "revision"

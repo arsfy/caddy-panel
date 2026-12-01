@@ -2,6 +2,7 @@ package hostagent
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io/fs"
 	"net/http"
@@ -10,7 +11,37 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
+
+func TestDirectoryListingTimeoutKeepsSelection(t *testing.T) {
+	root := Root{Path: t.TempDir(), Managed: true}
+	server := &Server{roots: []Root{root}, directoryBrowses: make(chan struct{}, 1)}
+	if err := os.Mkdir(filepath.Join(root.Path, "site"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), DirectoryBrowseTimeout)
+		defer cancel()
+		unblock := make(chan struct{})
+		defer close(unblock)
+		started := time.Now()
+		got, err := server.browseDirectory(ctx, root, "site", func(fs.FS, string) ([]fs.DirEntry, error) {
+			<-unblock
+			return nil, nil
+		})
+		if err != nil || !got.Selectable || got.ListingError == "" || len(got.Names) != 0 {
+			t.Fatalf("slow listing should preserve the selection and report an error: %+v (%v)", got, err)
+		}
+		if elapsed := time.Since(started); elapsed != DirectoryBrowseTimeout {
+			t.Errorf("slow listing took %s, want %s", elapsed, DirectoryBrowseTimeout)
+		}
+		if _, err := server.browseDirectory(t.Context(), root, "site", fs.ReadDir); err != errDirectoryBrowsingBusy {
+			t.Errorf("busy listing should keep its worker slot until the read returns, got %v", err)
+		}
+	})
+}
 
 func TestContentDirectories(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())

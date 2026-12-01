@@ -227,7 +227,8 @@ func (h *Handler) handleHostDirectories(c *echo.Context) error {
 	if h.svc.cfg.HostAgent == nil {
 		return respondErr(c, &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "Host agent is not configured"})
 	}
-	ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
+	// Allow the agent to return a verified selection when its listing expires.
+	ctx, cancel := context.WithTimeout(c.Request().Context(), hostagent.DirectoryBrowseTimeout+2*time.Second)
 	defer cancel()
 	directories, err := h.svc.cfg.HostAgent.Directories(ctx, hostagent.Selection{
 		Root: c.QueryParam("root"),

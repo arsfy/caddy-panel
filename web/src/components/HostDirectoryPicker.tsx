@@ -79,6 +79,7 @@ export function HostDirectoryPicker({
   }
 
   function goToTypedPath() {
+    if (loading || !pathInput.trim()) return
     const target = resolveTypedPath(pathInput, roots)
     if (typeof target === "string") {
       setError(target)
@@ -90,11 +91,11 @@ export function HostDirectoryPicker({
   if (selected) {
     return (
       <div className="space-y-2 animate-fade-in">
-        <div className="flex items-center gap-2 rounded-md border border-emerald-500/25 bg-emerald-500/[0.06] px-2.5 py-2">
+        <div className="flex items-center gap-2 rounded-md border border-emerald-500/25 bg-emerald-500/6 px-2.5 py-2">
           <FolderOpen className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
           <span className="min-w-0 flex-1 break-all font-mono text-[11px] text-zinc-100">{displayPath(selected)}</span>
           {selected.managed ? <Badge variant="emerald">Managed</Badge> : <Badge variant="amber">Read-only mount</Badge>}
-          <Button size="icon-xs" variant="ghost" onClick={() => onSelect(null)} title="Clear selection">
+          <Button type="button" size="icon-xs" variant="ghost" onClick={() => onSelect(null)} title="Clear selection">
             <X />
           </Button>
         </div>
@@ -111,7 +112,7 @@ export function HostDirectoryPicker({
   if (!listing) {
     return (
       <div className="space-y-2">
-        <Button size="sm" variant="outline" loading={loading} onClick={() => browse(null)}>
+        <Button type="button" size="sm" variant="outline" loading={loading} onClick={() => browse(null)}>
           <HardDrive /> {loading ? "Loading directories..." : "Browse Host Directories"}
         </Button>
         {error && (
@@ -149,6 +150,7 @@ export function HostDirectoryPicker({
       {/* Toolbar */}
       <div className="flex items-center gap-1.5 border-b border-zinc-800 bg-zinc-900/50 px-1.5 py-1">
         <Button
+          type="button"
           size="icon-xs"
           variant="ghost"
           disabled={loading || !directory}
@@ -168,6 +170,7 @@ export function HostDirectoryPicker({
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden font-mono text-[11px] text-zinc-400">
           <button
             type="button"
+            disabled={loading}
             className="shrink-0 rounded px-1 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
             onClick={() => browse(null)}
           >
@@ -178,6 +181,7 @@ export function HostDirectoryPicker({
               <ChevronRight className="h-3 w-3 shrink-0 text-zinc-600" />
               <button
                 type="button"
+                disabled={loading}
                 className={cn(
                   "truncate rounded px-1 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer",
                   i === crumbs.length - 1 && "text-zinc-100"
@@ -195,6 +199,7 @@ export function HostDirectoryPicker({
         </div>
         {directory && (
           <Button
+            type="button"
             size="xs"
             disabled={loading || blocked}
             title={blocked ? listing.reason : undefined}
@@ -206,24 +211,32 @@ export function HostDirectoryPicker({
       </div>
 
       {/* Go to path */}
-      <form
-        className="flex items-center gap-1 border-b border-zinc-800 px-1.5 py-1"
-        onSubmit={(e) => {
-          e.preventDefault()
-          goToTypedPath()
-        }}
-      >
+      <div className="flex items-center gap-1 border-b border-zinc-800 px-1.5 py-1">
         <Input
           className="h-6 font-mono text-[11px]"
           placeholder={roots.some((r) => r.host) ? "Go to path, e.g. /root/site" : "Go to path inside an allowed root"}
+          aria-label="Host directory path"
           value={pathInput}
           onChange={(e) => setPathInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            goToTypedPath()
+          }}
+          disabled={loading}
           spellCheck={false}
         />
-        <Button type="submit" size="icon-xs" variant="ghost" disabled={loading || !pathInput.trim()} title="Go">
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          disabled={loading || !pathInput.trim()}
+          title="Go to path"
+          onClick={goToTypedPath}
+        >
           <CornerDownLeft />
         </Button>
-      </form>
+      </div>
       <ProgressBar active={loading} />
 
       {blocked && listing.reason && (
@@ -240,6 +253,10 @@ export function HostDirectoryPicker({
             <Skeleton className="h-3 w-1/2" />
             <Skeleton className="h-3 w-1/3" />
           </div>
+        ) : listing.listingError ? (
+          <p role="alert" className="px-3 py-3 text-[11px] text-red-400">
+            {listing.listingError}
+          </p>
         ) : items.length === 0 ? (
           <p className="px-3 py-3 text-[11px] text-zinc-500">No subdirectories in this directory.</p>
         ) : (

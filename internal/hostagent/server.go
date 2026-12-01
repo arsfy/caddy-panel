@@ -23,6 +23,10 @@ const (
 	ManagedSiteRoot  = "/srv/sites"
 	externalSiteRoot = "/srv/site-mounts"
 	panelSocket      = "/run/caddy-panel-agent/agent.sock"
+
+	// DirectoryBrowseTimeout bounds validation and enumeration for one request.
+	DirectoryBrowseTimeout = 5 * time.Second
+	maxDirectoryBrowses    = 8
 )
 
 type Config struct {
@@ -55,6 +59,8 @@ type Directories struct {
 	// Reason explains why not.
 	Selectable bool   `json:"selectable"`
 	Reason     string `json:"reason,omitempty"`
+	// ListingError is independent of whether the directory may be selected.
+	ListingError string `json:"listingError,omitempty"`
 }
 
 type SiteDirectory struct {
@@ -82,16 +88,19 @@ type composeOverride struct {
 }
 
 type Server struct {
-	roots        []Root
-	protected    []string // never mountable from the host root, nor any parent of them
-	overridePath string
-	composeDir   string
-	composeArgs  []string
-	configMu     sync.Mutex
-	override     composeOverride
+	roots            []Root
+	protected        []string // never mountable from the host root, nor any parent of them
+	overridePath     string
+	composeDir       string
+	composeArgs      []string
+	configMu         sync.Mutex
+	override         composeOverride
+	directoryBrowses chan struct{}
 }
 
 var siteName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}$`)
+
+var errDirectoryBrowsingBusy = errors.New("host directory browsing is busy; try again")
 
 // systemDirs cannot be mounted from the host root, nor can their parents.
 var systemDirs = []string{
@@ -116,8 +125,9 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 
 	server := &Server{
-		overridePath: filepath.Join(cfg.StateDir, "compose.content.json"),
-		composeArgs:  []string{"compose", "--project-name", cfg.Project},
+		overridePath:     filepath.Join(cfg.StateDir, "compose.content.json"),
+		composeArgs:      []string{"compose", "--project-name", cfg.Project},
+		directoryBrowses: make(chan struct{}, maxDirectoryBrowses),
 	}
 	for _, file := range cfg.ComposeFiles {
 		absFile, err := filepath.Abs(file)
@@ -282,38 +292,72 @@ func (s *Server) findRoot(rootPath string) (Root, bool) {
 }
 
 func (s *Server) listDirectories(w http.ResponseWriter, req *http.Request) {
-	directories := Directories{Roots: s.roots, Names: []string{}}
-	if rootPath := req.URL.Query().Get("root"); rootPath != "" {
-		root, allowed := s.findRoot(rootPath)
-		relative := req.URL.Query().Get("path")
-		if !allowed || !fs.ValidPath(relative) {
-			http.Error(w, "invalid directory selection", http.StatusBadRequest)
-			return
-		}
+	query := req.URL.Query()
+	rootPath := query.Get("root")
+	if rootPath == "" {
+		writeJSON(w, Directories{Roots: s.roots, Names: []string{}})
+		return
+	}
+	root, allowed := s.findRoot(rootPath)
+	relative := query.Get("path")
+	if !allowed || !fs.ValidPath(relative) {
+		http.Error(w, "invalid directory selection", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(req.Context(), DirectoryBrowseTimeout)
+	defer cancel()
+	directories, err := s.browseDirectory(ctx, root, relative, fs.ReadDir)
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		http.Error(w, "Unable to verify the directory within 5 seconds.", http.StatusGatewayTimeout)
+	case errors.Is(err, errDirectoryBrowsingBusy):
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	default:
+		writeJSON(w, directories)
+	}
+}
+
+func (s *Server) browseDirectory(ctx context.Context, root Root, relative string, readDir func(fs.FS, string) ([]fs.DirEntry, error)) (Directories, error) {
+	if err := ctx.Err(); err != nil {
+		return Directories{}, err
+	}
+	select {
+	case s.directoryBrowses <- struct{}{}:
+	default:
+		return Directories{}, errDirectoryBrowsingBusy
+	}
+	type selectionResult struct {
+		directories Directories
+		err         error
+	}
+	type listingResult struct {
+		names []string
+		err   error
+	}
+	selection := make(chan selectionResult, 1)
+	listing := make(chan listingResult, 1)
+	// A filesystem syscall can outlive the request. Keep its slot until the
+	// worker exits so repeated timeouts cannot create unbounded workers.
+	go func() {
+		defer func() { <-s.directoryBrowses }()
 		opened, err := os.OpenRoot(root.Path)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			selection <- selectionResult{err: err}
 			return
 		}
 		defer opened.Close()
-		selected, err := opened.OpenRoot(relative)
+		info, err := opened.Stat(relative)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			selection <- selectionResult{err: err}
 			return
 		}
-		defer selected.Close()
-		children, err := fs.ReadDir(selected.FS(), ".")
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+		if !info.IsDir() {
+			selection <- selectionResult{err: errors.New("selected path is not a directory")}
 			return
 		}
-		for _, child := range children {
-			if !child.IsDir() || (root.Host && relative == "." && hiddenHostEntries[child.Name()]) {
-				continue
-			}
-			directories.Names = append(directories.Names, child.Name())
-		}
-		directories.Selectable = true
+		directories := Directories{Roots: s.roots, Names: []string{}, Selectable: true}
 		if root.Host {
 			source, err := filepath.EvalSymlinks(filepath.Join(root.Path, relative))
 			if err == nil {
@@ -324,8 +368,47 @@ func (s *Server) listDirectories(w http.ResponseWriter, req *http.Request) {
 				directories.Reason = err.Error()
 			}
 		}
+		selection <- selectionResult{directories: directories}
+		if ctx.Err() != nil {
+			return
+		}
+		children, err := readDir(opened.FS(), relative)
+		names := []string{}
+		for _, child := range children {
+			if ctx.Err() != nil {
+				return
+			}
+			if !child.IsDir() || (root.Host && relative == "." && hiddenHostEntries[child.Name()]) {
+				continue
+			}
+			names = append(names, child.Name())
+		}
+		if ctx.Err() == nil {
+			listing <- listingResult{names: names, err: err}
+		}
+	}()
+
+	var directories Directories
+	select {
+	case result := <-selection:
+		if result.err != nil {
+			return Directories{}, result.err
+		}
+		directories = result.directories
+	case <-ctx.Done():
+		return Directories{}, ctx.Err()
 	}
-	writeJSON(w, directories)
+	select {
+	case result := <-listing:
+		if result.err == nil {
+			directories.Names = result.names
+		} else {
+			directories.ListingError = fmt.Sprintf("Unable to list subdirectories: %v", result.err)
+		}
+	case <-ctx.Done():
+		directories.ListingError = "Unable to list subdirectories within 5 seconds."
+	}
+	return directories, nil
 }
 
 func (s *Server) prepareSiteDirectory(w http.ResponseWriter, req *http.Request) {
