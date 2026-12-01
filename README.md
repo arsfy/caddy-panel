@@ -67,17 +67,15 @@ services:
           create_host_path: false
 ```
 
-Apply it from the install directory. Compose reports a missing bind source as an error.
+Rerun the [installer](#quick-start) to apply the override to an existing installation. Compose reports a missing bind source as an error. For manual Compose commands, include your local override before the generated host agent override.
 
-```bash
-cd /opt/caddy-panel && docker compose up -d
-```
-
-In the panel, a new static or SPA site named `example.com` uses `/srv/sites/example.com` by default. If you choose another mount target, enter that container path as the site root.
+In the panel, a new static or SPA site named `example.com` uses `/srv/sites/example.com` by default. With the host agent running, put managed site files in `/srv/caddy-content/example.com/` on the host. If you choose another mount target, enter that container path as the site root.
 
 ### Browse host directories from the panel
 
-The optional host agent runs directly on the Linux Docker host. It connects to the panel through a private Unix socket. The agent needs access to the local Docker engine and reads the same Compose files used for the deployment. Keep its state directory private and restrict write access to the Compose files to trusted operators.
+On systemd hosts, `install.sh` builds the host agent with Docker, enables `caddy-panel-host-agent.service`, and applies its Compose override. The default managed content root is `/srv/caddy-content`. Re-running the installer updates the service and retains saved content mounts. Existing manually configured agents keep their settings.
+
+For manual setup, run the agent directly on the Linux Docker host. It uses the local Docker engine and the deployment's Compose files, and the panel connects through a private Unix socket. Keep its state directory private and restrict write access to the Compose files to trusted operators.
 
 Build the agent from the install directory and create your managed content root. The following example uses the default project name `caddy-panel`.
 
