@@ -1,5 +1,8 @@
 # Caddy Panel
 
+<img width="49.5%" alt="cp1" src="https://github.com/user-attachments/assets/6bb0b027-a42d-414c-9565-c1c141daaa06" />
+<img width="49.5%" alt="cp2" src="https://github.com/user-attachments/assets/aa2829c6-6ff2-4e36-b80a-c37a3af99b9a" />
+
 A self-hosted control plane for managing Caddy configurations, atomic deployments, revision rollbacks, and custom `xcaddy` plugin builds on Linux via Docker Compose.
 
 ## Features
