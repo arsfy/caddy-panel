@@ -2,7 +2,7 @@
 FROM golang:alpine AS caddy-base-builder
 RUN apk add --no-cache git ca-certificates
 RUN go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
-ARG CADDY_VERSION=v2.11.4
+ARG CADDY_VERSION=latest
 RUN CGO_ENABLED=0 xcaddy build ${CADDY_VERSION} \
     --output /out/caddy \
     --with github.com/fvbommel/caddy-combine-ip-ranges \
