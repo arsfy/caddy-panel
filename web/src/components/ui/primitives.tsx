@@ -502,7 +502,7 @@ export function Panel({
   return (
     <section className={cn("overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-900/25", className)}>
       {(title || actions) && (
-        <header className="flex min-h-9 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-900/40 px-3 py-1.5">
+        <header className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-zinc-800/80 bg-zinc-900/40 px-3 py-1.5">
           <div className="flex min-w-0 items-center gap-2">
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />}
             <div className="min-w-0">
@@ -510,7 +510,7 @@ export function Panel({
               {description && <p className="truncate text-[10.5px] text-zinc-500">{description}</p>}
             </div>
           </div>
-          {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+          {actions && <div className="flex max-w-full flex-wrap items-center gap-1.5">{actions}</div>}
         </header>
       )}
       <div className={cn(!flush && "p-3", bodyClassName)}>{children}</div>
@@ -599,11 +599,11 @@ export function Stat({
   return (
     <div className={cn("min-w-0 px-3 py-2.5", className)}>
       <div className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wider text-zinc-500">
-        {Icon && <Icon className="h-3 w-3" />}
-        {label}
+        {Icon && <Icon className="h-3 w-3 shrink-0" />}
+        <span className="min-w-0 wrap-anywhere">{label}</span>
       </div>
       {loading ? (
-        <Skeleton className="mt-1.5 h-4 w-20" />
+        <Skeleton className="mt-1.5 h-4 w-20 max-w-full" />
       ) : (
         <div className="mt-1 truncate text-[15px] font-semibold tabular text-zinc-100">{value}</div>
       )}

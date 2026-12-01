@@ -497,14 +497,14 @@ export function HistoryAndAuditPage({
           </div>
 
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList>
-              <TabsTrigger value="revisions">
+            <TabsList className="h-auto min-h-8 overflow-x-auto [scrollbar-width:thin]">
+              <TabsTrigger value="revisions" className="shrink-0">
                 <History /> Revisions <span className="text-zinc-600 tabular">{revisions.length}</span>
               </TabsTrigger>
-              <TabsTrigger value="audit">
+              <TabsTrigger value="audit" className="shrink-0">
                 <ShieldCheck /> Audit log <span className="text-zinc-600 tabular">{auditLogs.length}</span>
               </TabsTrigger>
-              <TabsTrigger value="logs">
+              <TabsTrigger value="logs" className="shrink-0">
                 <Terminal /> Process logs <span className="text-zinc-600 tabular">{recentLogs.length}</span>
               </TabsTrigger>
             </TabsList>

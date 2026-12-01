@@ -70,13 +70,13 @@ export function OverviewPage({
   return (
     <div className="h-full overflow-y-auto animate-fade-in">
       <div className="mx-auto max-w-[1400px] space-y-3 p-4">
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
           <div>
             <h1 className="text-[15px] font-semibold text-zinc-50">Overview</h1>
             <p className="text-[11px] text-zinc-500">Live state of the Caddy control plane and the working draft</p>
           </div>
           {draft?.updatedAt && (
-            <span className="text-[11px] text-zinc-500">
+            <span className="min-w-0 wrap-anywhere text-[11px] text-zinc-500">
               Draft last touched by <span className="text-zinc-300">{draft.updatedBy || "—"}</span>{" "}
               {formatRelative(draft.updatedAt)}
             </span>
@@ -159,7 +159,7 @@ export function OverviewPage({
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1fr_420px]">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_420px]">
           <div className="space-y-3">
             {/* Pending changes */}
             <Panel
@@ -196,27 +196,39 @@ export function OverviewPage({
                       <ArrowRight className="ml-auto h-3 w-3 text-zinc-600" />
                     </button>
                   )}
-                  {changed.map((s) => (
-                    <button
-                      key={s.path}
-                      type="button"
-                      onClick={() => onOpenSite(s.path)}
-                      className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors hover:bg-zinc-900/50 cursor-pointer"
-                    >
-                      <Badge variant={s.isNew ? "emerald" : "amber"}>{s.isNew ? "A" : "M"}</Badge>
-                      <Globe className="h-3.5 w-3.5 text-zinc-500" />
-                      <span className="font-mono text-[11.5px] text-zinc-200">{s.path}</span>
-                      <span className="truncate font-mono text-[10.5px] text-zinc-600">
-                        {(s.addresses || []).join(", ")}
-                      </span>
-                      <ArrowRight className="ml-auto h-3 w-3 shrink-0 text-zinc-600" />
-                    </button>
-                  ))}
+                  {changed.map((s) => {
+                    const addresses = (s.addresses || []).join(", ")
+                    return (
+                      <button
+                        key={s.path}
+                        type="button"
+                        onClick={() => onOpenSite(s.path)}
+                        className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors hover:bg-zinc-900/50 cursor-pointer"
+                      >
+                        <Badge variant={s.isNew ? "emerald" : "amber"}>{s.isNew ? "A" : "M"}</Badge>
+                        <Globe className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                        <span className="min-w-0 truncate font-mono text-[11.5px] text-zinc-200" title={s.path}>
+                          {s.path}
+                        </span>
+                        {addresses && (
+                          <span
+                            className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-zinc-600"
+                            title={addresses}
+                          >
+                            {addresses}
+                          </span>
+                        )}
+                        <ArrowRight className="ml-auto h-3 w-3 shrink-0 text-zinc-600" />
+                      </button>
+                    )
+                  })}
                   {deleted.map((p) => (
                     <div key={p} className="flex items-center gap-2.5 px-3 py-1.5">
                       <Badge variant="red">D</Badge>
-                      <Globe className="h-3.5 w-3.5 text-zinc-600" />
-                      <span className="font-mono text-[11.5px] text-zinc-500 line-through">{p}</span>
+                      <Globe className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
+                      <span className="min-w-0 truncate font-mono text-[11.5px] text-zinc-500 line-through" title={p}>
+                        {p}
+                      </span>
                     </div>
                   ))}
                 </div>

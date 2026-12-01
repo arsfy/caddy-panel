@@ -2,6 +2,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowDownUp,
+  ArrowLeft,
   Boxes,
   ChevronRight,
   Command as CommandIcon,
@@ -129,15 +130,15 @@ function Root() {
 function EditorSkeleton() {
   return (
     <div className="flex h-full flex-col animate-fade-in">
-      <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
-        <div className="flex items-center gap-2.5">
-          <Skeleton className="h-7 w-7 rounded-md" />
-          <div className="space-y-1.5">
-            <Skeleton className="h-3 w-48" />
-            <Skeleton className="h-2 w-64" />
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+          <div className="min-w-0 space-y-1.5">
+            <Skeleton className="h-3 w-48 max-w-full" />
+            <Skeleton className="h-2 w-64 max-w-full" />
           </div>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex min-w-0 gap-1.5">
           <Skeleton className="h-7 w-44" />
           <Skeleton className="h-7 w-20" />
           <Skeleton className="h-7 w-16" />
@@ -178,6 +179,7 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
   const [online, setOnline] = useState(true)
   const [workspaceLoading, setWorkspaceLoading] = useState(true)
   const [selectedSitePath, setSelectedSitePath] = useState<string>(() => readLS(LS.site, ""))
+  const [siteEditorOpen, setSiteEditorOpen] = useState(false)
   const [currentFile, setCurrentFile] = useState<FileDetailResponse | null>(null)
   const [fileError, setFileError] = useState("")
   const [saving, setSaving] = useState(false)
@@ -233,6 +235,7 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
       guard(() => {
         setNavState("sites")
         setSelectedSitePath(path)
+        setSiteEditorOpen(true)
       }),
     [guard]
   )
@@ -506,6 +509,7 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
     (draft?.mainModified ? 1 : 0)
 
   const fileReady = !!currentFile && currentFile.path === targetPath
+  const showSiteEditor = siteEditorOpen && Boolean(selectedSitePath)
   const sv = runtime?.supervisor
 
   return (
@@ -528,9 +532,14 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
           {/* Top bar */}
           <header className="flex h-11 shrink-0 items-center gap-3 border-b border-zinc-800 bg-zinc-950 px-3">
             <nav className="flex min-w-0 items-center gap-1.5 text-[12px]" aria-label="Breadcrumb">
-              <span className="text-zinc-500">Control plane</span>
-              <ChevronRight className="h-3 w-3 shrink-0 text-zinc-700" />
-              <span className={cn(nav === "sites" && selectedSitePath ? "text-zinc-400" : "font-medium text-zinc-100")}>
+              <span className="hidden text-zinc-500 sm:inline">Control plane</span>
+              <ChevronRight className="hidden h-3 w-3 shrink-0 text-zinc-700 sm:block" />
+              <span
+                className={cn(
+                  "truncate",
+                  nav === "sites" && selectedSitePath ? "text-zinc-400" : "font-medium text-zinc-100"
+                )}
+              >
                 {NAV_LABELS[nav]}
               </span>
               {nav === "sites" && selectedSitePath && (
@@ -555,7 +564,7 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
               </span>
             </button>
 
-            <div className="flex items-center gap-1.5 md:ml-0 ml-auto">
+            <div className="ml-auto flex shrink-0 items-center gap-1.5 md:ml-0">
               <div className="hidden items-center gap-1.5 rounded-md border border-zinc-800 px-2 py-1 text-[11px] lg:flex">
                 <StatusDot tone={sv?.running ? "emerald" : runtime ? "red" : "zinc"} pulse={sv?.running} />
                 <span className="font-mono text-zinc-300">
@@ -622,58 +631,69 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
             {nav === "sites" && (
               <>
                 <SiteList
+                  className={showSiteEditor ? "hidden lg:flex" : undefined}
                   sites={draft?.sites || []}
                   deletedPaths={draft?.deletedPaths || []}
                   loading={workspaceLoading}
                   selectedPath={selectedSitePath}
-                  onSelect={(p) => p !== selectedSitePath && openSite(p)}
+                  onSelect={(path) => {
+                    if (path === selectedSitePath) setSiteEditorOpen(true)
+                    else openSite(path)
+                  }}
                   onNew={openNewSite}
                   onTransfer={() => openTransfer("export")}
                 />
-                <main className="min-w-0 flex-1">
-                  {!selectedSitePath && !workspaceLoading ? (
-                    <EmptyState
-                      icon={Globe}
-                      title="No site selected"
-                      description="Select a site file from the list, or create a new one."
-                      action={
-                        <Button size="sm" onClick={openNewSite}>
-                          <Plus /> New site
-                        </Button>
-                      }
-                      className="h-full"
-                    />
-                  ) : fileError && !fileReady ? (
-                    <EmptyState
-                      icon={AlertTriangle}
-                      title="Failed to load file"
-                      description={fileError}
-                      className="h-full"
-                    />
-                  ) : fileReady && currentFile.kind === "site" ? (
-                    <SiteEditor
-                      key={currentFile.path}
-                      file={currentFile}
-                      saving={saving}
-                      onSaveSiteView={saveSiteView}
-                      onSaveRaw={(raw) => saveRawFile(currentFile.path, raw)}
-                      onDeleteSite={() => deleteSiteFile(currentFile.path)}
-                      onDuplicateSite={() =>
-                        guard(() =>
-                          setNewSite({
-                            open: true,
-                            copySourcePath: currentFile.path,
-                            initialName: currentFile.path.replace(/^sites\//, "").replace(/\.caddy$/, "-copy"),
-                          })
-                        )
-                      }
-                      onNotify={notify}
-                      onDirtyChange={setEditorDirty}
-                    />
-                  ) : (
-                    <EditorSkeleton />
-                  )}
-                </main>
+                <div className={cn("min-w-0 flex-1 flex-col", showSiteEditor ? "flex" : "hidden lg:flex")}>
+                  <div className="shrink-0 border-b border-zinc-800 px-3 py-1.5 lg:hidden">
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setSiteEditorOpen(false)}>
+                      <ArrowLeft /> Site files
+                    </Button>
+                  </div>
+                  <main className="min-h-0 flex-1">
+                    {!selectedSitePath && !workspaceLoading ? (
+                      <EmptyState
+                        icon={Globe}
+                        title="No site selected"
+                        description="Select a site file from the list, or create a new one."
+                        action={
+                          <Button size="sm" onClick={openNewSite}>
+                            <Plus /> New site
+                          </Button>
+                        }
+                        className="h-full"
+                      />
+                    ) : fileError && !fileReady ? (
+                      <EmptyState
+                        icon={AlertTriangle}
+                        title="Failed to load file"
+                        description={fileError}
+                        className="h-full"
+                      />
+                    ) : fileReady && currentFile.kind === "site" ? (
+                      <SiteEditor
+                        key={currentFile.path}
+                        file={currentFile}
+                        saving={saving}
+                        onSaveSiteView={saveSiteView}
+                        onSaveRaw={(raw) => saveRawFile(currentFile.path, raw)}
+                        onDeleteSite={() => deleteSiteFile(currentFile.path)}
+                        onDuplicateSite={() =>
+                          guard(() =>
+                            setNewSite({
+                              open: true,
+                              copySourcePath: currentFile.path,
+                              initialName: currentFile.path.replace(/^sites\//, "").replace(/\.caddy$/, "-copy"),
+                            })
+                          )
+                        }
+                        onNotify={notify}
+                        onDirtyChange={setEditorDirty}
+                      />
+                    ) : (
+                      <EditorSkeleton />
+                    )}
+                  </main>
+                </div>
               </>
             )}
 
@@ -748,6 +768,7 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
           setEditorDirty(false)
           setNavState("sites")
           setSelectedSitePath(created.path)
+          setSiteEditorOpen(true)
           setCurrentFile(created)
         }}
       />

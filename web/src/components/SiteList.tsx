@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 type Filter = "all" | "changed" | "disabled"
 
 export function SiteList({
+  className,
   sites,
   deletedPaths,
   loading,
@@ -18,6 +19,7 @@ export function SiteList({
   onNew,
   onTransfer,
 }: {
+  className?: string
   sites: SiteSummary[]
   deletedPaths: string[]
   loading: boolean
@@ -62,7 +64,12 @@ export function SiteList({
   }
 
   return (
-    <aside className="flex w-[280px] shrink-0 flex-col border-r border-zinc-800 bg-zinc-950">
+    <aside
+      className={cn(
+        "flex min-w-0 flex-1 flex-col border-zinc-800 bg-zinc-950 lg:w-[280px] lg:flex-none lg:border-r",
+        className
+      )}
+    >
       <div className="space-y-2 border-b border-zinc-800 p-2">
         <div className="flex items-center justify-between pl-1">
           <span className="text-[11.5px] font-semibold text-zinc-200">

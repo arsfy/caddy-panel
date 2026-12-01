@@ -454,8 +454,8 @@ export function GlobalEditor({
                   {snippets.length === 0 ? (
                     <EmptyState icon={Braces} title="No shared snippets" className="py-6" />
                   ) : (
-                    <div className="grid min-h-[320px] grid-cols-[200px_1fr]">
-                      <div className="max-h-[420px] overflow-y-auto border-r border-zinc-800 py-1">
+                    <div className="grid min-h-[320px] grid-cols-1 md:grid-cols-[200px_minmax(0,1fr)]">
+                      <div className="max-h-40 overflow-y-auto border-b border-zinc-800 py-1 md:max-h-[420px] md:border-r md:border-b-0">
                         {snippets.map((sn, i) => (
                           <button
                             key={sn.id || i}
@@ -480,7 +480,7 @@ export function GlobalEditor({
                           <div className="flex items-center gap-1.5">
                             <span className="font-mono text-xs text-zinc-600">(</span>
                             <Input
-                              className="h-7 w-56 font-mono"
+                              className="h-7 min-w-0 max-w-56 flex-1 font-mono"
                               value={snippet.name}
                               onChange={(e) => {
                                 const next = [...snippets]
@@ -493,7 +493,7 @@ export function GlobalEditor({
                               type="button"
                               variant="ghost"
                               size="xs"
-                              className="ml-auto text-zinc-500 hover:bg-red-500/10 hover:text-red-400"
+                              className="ml-auto shrink-0 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"
                               onClick={() => {
                                 updateGv({ snippets: snippets.filter((_, i) => i !== snippetIdx) })
                                 setActiveSnippet(Math.max(0, snippetIdx - 1))

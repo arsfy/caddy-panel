@@ -167,19 +167,19 @@ export function Sidebar({
     <aside
       className={cn(
         "flex shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 transition-[width] duration-200 ease-out",
-        collapsed ? "w-13" : "w-52"
+        collapsed ? "w-13" : "w-13 md:w-52"
       )}
     >
       {/* Brand */}
       <div
         className={cn(
           "flex h-11 shrink-0 items-center gap-2 border-b border-zinc-800",
-          collapsed ? "justify-center" : "px-3"
+          collapsed ? "justify-center" : "justify-center md:justify-start md:px-3"
         )}
       >
         <LogoMark />
         {!collapsed && (
-          <div className="min-w-0 animate-fade-in">
+          <div className="hidden min-w-0 animate-fade-in md:block">
             <div className="truncate text-[12.5px] font-semibold leading-tight text-zinc-50">Caddy Panel</div>
             <div className="truncate text-[10px] leading-tight text-zinc-500">control plane</div>
           </div>
@@ -191,7 +191,7 @@ export function Sidebar({
         {groups.map((g) => (
           <div key={g.label} className="space-y-0.5">
             {!collapsed ? (
-              <div className="px-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
+              <div className="hidden px-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-600 md:block">
                 {g.label}
               </div>
             ) : (
@@ -205,10 +205,13 @@ export function Sidebar({
                   key={it.id}
                   type="button"
                   onClick={() => onNav(it.id)}
+                  aria-label={it.label}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "group relative flex h-7 items-center gap-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer",
-                    collapsed ? "mx-2 w-9 justify-center" : "mx-2 w-[calc(100%-1rem)] px-2",
+                    collapsed
+                      ? "mx-2 w-9 justify-center"
+                      : "mx-2 w-9 justify-center md:w-[calc(100%-1rem)] md:justify-start md:px-2",
                     active ? "bg-zinc-800/80 text-zinc-50" : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
                   )}
                 >
@@ -219,9 +222,9 @@ export function Sidebar({
                       active ? "text-emerald-400" : "text-zinc-500 group-hover:text-zinc-300"
                     )}
                   />
-                  {!collapsed && <span className="truncate">{it.label}</span>}
+                  {!collapsed && <span className="hidden truncate md:block">{it.label}</span>}
                   {!collapsed && (it.count !== undefined || it.dot) && (
-                    <span className="ml-auto flex items-center gap-1.5">
+                    <span className="ml-auto hidden items-center gap-1.5 md:flex">
                       {it.dot && <StatusDot tone="amber" />}
                       {it.count !== undefined && (
                         <span className="rounded bg-zinc-800/80 px-1 text-[10px] text-zinc-400 tabular">
@@ -230,7 +233,9 @@ export function Sidebar({
                       )}
                     </span>
                   )}
-                  {collapsed && it.dot && <StatusDot tone="amber" className="absolute right-1 top-1" />}
+                  {it.dot && (
+                    <StatusDot tone="amber" className={cn("absolute right-1 top-1", !collapsed && "md:hidden")} />
+                  )}
                 </button>
               )
               return collapsed ? (
@@ -247,12 +252,14 @@ export function Sidebar({
 
       {/* Footer */}
       <div className="shrink-0 space-y-1 border-t border-zinc-800 p-2">
-        <div className={cn("flex items-center gap-2 rounded-md", collapsed ? "flex-col" : "px-1.5 py-1")}>
+        <div
+          className={cn("flex flex-col items-center gap-2 rounded-md", !collapsed && "md:flex-row md:px-1.5 md:py-1")}
+        >
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-[10.5px] font-semibold uppercase text-zinc-300">
             {username.slice(0, 1)}
           </span>
           {!collapsed && (
-            <div className="min-w-0 flex-1">
+            <div className="hidden min-w-0 flex-1 md:block">
               <div className="truncate text-[11.5px] font-medium text-zinc-200">{username}</div>
               <div className="text-[10px] text-zinc-500">administrator</div>
             </div>
@@ -272,7 +279,7 @@ export function Sidebar({
           type="button"
           onClick={onToggleCollapsed}
           className={cn(
-            "flex h-6 w-full items-center gap-2 rounded text-[11px] text-zinc-500 transition-colors hover:bg-zinc-900 hover:text-zinc-200 cursor-pointer",
+            "hidden h-6 w-full items-center gap-2 rounded text-[11px] text-zinc-500 transition-colors hover:bg-zinc-900 hover:text-zinc-200 cursor-pointer md:flex",
             collapsed ? "justify-center" : "px-2"
           )}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
