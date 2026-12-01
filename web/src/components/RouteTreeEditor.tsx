@@ -31,8 +31,8 @@ import { Switch } from "@/components/ui/primitives"
 type Kind = RouteEntryView["kind"]
 
 const KIND_META: Record<Kind, { label: string; desc: string; icon: LucideIcon; tone: string }> = {
-  handle: { label: "handle", desc: "Route block (keeps path prefix)", icon: Route, tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25" },
-  handle_path: { label: "handle_path", desc: "Route block (strips matched prefix)", icon: FolderTree, tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25" },
+  handle: { label: "handle", desc: "Keeps path prefix", icon: Route, tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25" },
+  handle_path: { label: "handle_path", desc: "Strips matched prefix", icon: FolderTree, tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25" },
   matcher: { label: "@matcher", desc: "Named request matcher", icon: AtSign, tone: "text-violet-300 bg-violet-500/10 border-violet-500/25" },
   reverse_proxy: { label: "reverse_proxy", desc: "Proxy to upstream(s)", icon: Network, tone: "text-sky-300 bg-sky-500/10 border-sky-500/25" },
   import: { label: "import", desc: "Import a shared snippet", icon: PackageOpen, tone: "text-amber-300 bg-amber-500/10 border-amber-500/25" },
@@ -317,10 +317,10 @@ function RouteNodeItem({
                     <option value="handle_path">handle_path (strip prefix)</option>
                   </Select>
                 </Field>
-                <Field label="Path or named matcher" hint="Leave blank for a fallback handle">
+                <Field label="Path or named matcher (blank for fallback)">
                   <Input
                     className="font-mono"
-                    placeholder="/api/*  or  @hls"
+                    placeholder="/api/* or @hls"
                     value={entry.matcher || ""}
                     onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
                   />
