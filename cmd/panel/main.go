@@ -16,6 +16,7 @@ import (
 	"caddy-panel/internal/auth"
 	"caddy-panel/internal/builder"
 	"caddy-panel/internal/db"
+	"caddy-panel/internal/hostagent"
 	"caddy-panel/internal/lock"
 	"caddy-panel/internal/panel"
 	"caddy-panel/internal/registry"
@@ -67,12 +68,17 @@ func main() {
 	builderURL := envOr("BUILDER_API_URL", "http://builder:18091")
 	builderClient := builder.NewClient(builderURL)
 	regSvc := registry.NewService(store.Client, envOr("CADDY_PACKAGES_URL", registry.DefaultPackagesURL))
+	var hostAgent *hostagent.Client
+	if socket := os.Getenv("PANEL_HOST_AGENT_SOCKET"); socket != "" {
+		hostAgent = hostagent.NewClient(socket)
+	}
 
 	svc := panel.NewService(panel.ServiceConfig{
 		DB:            store.Client,
 		Supervisor:    supClient,
 		Builder:       builderClient,
 		Registry:      regSvc,
+		HostAgent:     hostAgent,
 		OpLock:        lock.NewOperationLock(),
 		SeedDir:       envOr("SEED_CONFIG_DIR", "/etc/caddy-seed"),
 		BundledBinary: envOr("CADDY_BUNDLED_BINARY", "/opt/caddy-panel/base/caddy"),

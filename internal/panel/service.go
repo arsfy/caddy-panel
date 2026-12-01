@@ -20,6 +20,7 @@ import (
 	"caddy-panel/internal/db/gen/client"
 	"caddy-panel/internal/db/gen/model"
 	"caddy-panel/internal/db/gen/query"
+	"caddy-panel/internal/hostagent"
 	"caddy-panel/internal/lock"
 	"caddy-panel/internal/registry"
 	"caddy-panel/internal/supervisor"
@@ -128,15 +129,16 @@ type SaveDraftRequest struct {
 }
 
 type CreateSiteRequest struct {
-	BaseRevision int      `json:"baseRevision"`
-	DraftVersion int      `json:"draftVersion"`
-	FileName     string   `json:"fileName"` // e.g. "example.com" or "example.com.caddy"
-	CopyFromPath string   `json:"copyFromPath,omitempty"`
-	Addresses    []string `json:"addresses,omitempty"`
-	Mode         string   `json:"mode,omitempty"` // "proxy", "static", "redirect"
-	Upstream     string   `json:"upstream,omitempty"`
-	RootPath     string   `json:"rootPath,omitempty"`
-	RedirectTo   string   `json:"redirectTo,omitempty"`
+	BaseRevision  int                  `json:"baseRevision"`
+	DraftVersion  int                  `json:"draftVersion"`
+	FileName      string               `json:"fileName"` // e.g. "example.com" or "example.com.caddy"
+	CopyFromPath  string               `json:"copyFromPath,omitempty"`
+	Addresses     []string             `json:"addresses,omitempty"`
+	Mode          string               `json:"mode,omitempty"` // "proxy", "static", "spa", "redirect"
+	Upstream      string               `json:"upstream,omitempty"`
+	RootPath      string               `json:"rootPath,omitempty"`
+	HostDirectory *hostagent.Selection `json:"hostDirectory,omitempty"`
+	RedirectTo    string               `json:"redirectTo,omitempty"`
 }
 
 type ValidationReport struct {
@@ -175,6 +177,7 @@ type ServiceConfig struct {
 	Supervisor       *supervisor.Client
 	Builder          *builder.Client
 	Registry         *registry.Service
+	HostAgent        *hostagent.Client
 	OpLock           *lock.OperationLock
 	SeedDir          string
 	BundledBinary    string
@@ -806,6 +809,39 @@ func (s *Service) CreateOrDuplicateSite(ctx context.Context, req CreateSiteReque
 		return nil, &APIError{HTTPStatus: 409, Code: "SITE_EXISTS", Message: fmt.Sprintf("站点文件已存在: %s", targetPath)}
 	}
 
+	fileSite := req.CopyFromPath == "" && (req.Mode == "static" || req.Mode == "spa")
+	if req.HostDirectory != nil && (!fileSite || req.RootPath != "") {
+		return nil, &APIError{HTTPStatus: 400, Code: "INVALID_HOST_DIRECTORY", Message: "宿主机目录适用于静态站点或 SPA，并由 Agent 设置容器路径"}
+	}
+	baseName := strings.TrimSuffix(name, ".caddy")
+	if req.HostDirectory != nil || (s.cfg.HostAgent != nil && fileSite && req.RootPath == "") {
+		if s.cfg.HostAgent == nil {
+			return nil, &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "未配置宿主机 Agent"}
+		}
+		release, conflict := s.cfg.OpLock.TryAcquire("site-directory", actor, "")
+		if release == nil {
+			return nil, &APIError{HTTPStatus: 423, Code: "OPERATION_LOCKED", Message: "请等待当前操作完成", Lock: conflict}
+		}
+		defer release()
+
+		overview, err := s.GetDraftOverview(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if overview.IsStale || overview.BaseRevision != req.BaseRevision || overview.DraftVersion != req.DraftVersion {
+			return nil, &APIError{HTTPStatus: 409, Code: "STALE_DRAFT", Message: "草稿已更新，请刷新后再创建站点"}
+		}
+
+		// Keep the operation lock until the agent finishes a possible container recreation.
+		opCtx := context.WithoutCancel(ctx)
+		req.RootPath, err = s.cfg.HostAgent.Prepare(opCtx, hostagent.SiteDirectory{Site: baseName, Selection: req.HostDirectory})
+		if err != nil {
+			s.recordAudit(opCtx, "site.directory", targetPath, "failed", err.Error(), actor, ip)
+			return nil, hostDirectoryError(err)
+		}
+		s.recordAudit(opCtx, "site.directory", targetPath, "success", req.RootPath, actor, ip)
+	}
+
 	var content string
 	if req.CopyFromPath != "" {
 		srcPath := normalizeConfigPath(req.CopyFromPath)
@@ -826,7 +862,6 @@ func (s *Service) CreateOrDuplicateSite(ctx context.Context, req CreateSiteReque
 			}
 		}
 	} else {
-		baseName := strings.TrimSuffix(name, ".caddy")
 		addrs := req.Addresses
 		if len(addrs) == 0 {
 			addrs = []string{"http://" + baseName}
@@ -853,22 +888,17 @@ func buildNewSiteTemplate(logName string, addrs []string, mode, upstream, rootPa
 	sb.WriteString(strings.Join(addrs, ", ") + " {\n")
 	sb.WriteString("\timport common " + logName + "\n\n")
 	switch mode {
-	case "static":
-		rp := rootPath
-		if rp == "" {
-			rp = "/www/wwwroot/" + logName
+	case "static", "spa":
+		if rootPath == "" {
+			rootPath = hostagent.ManagedSiteRoot + "/" + logName
 		}
-		sb.WriteString("\troot * " + rp + "\n")
+		sb.WriteString("\troot * " + caddyfile.FormatArg(rootPath, "") + "\n")
 		sb.WriteString("\timport deny_sensitive\n\n")
-		sb.WriteString("\thandle {\n\t\timport fs\n\t}\n")
-	case "spa":
-		rp := rootPath
-		if rp == "" {
-			rp = "/www/wwwroot/" + logName
+		sb.WriteString("\thandle {\n")
+		if mode == "spa" {
+			sb.WriteString("\t\ttry_files {path} /index.html\n")
 		}
-		sb.WriteString("\troot * " + rp + "\n")
-		sb.WriteString("\timport deny_sensitive\n\n")
-		sb.WriteString("\thandle {\n\t\ttry_files {path} /index.html\n\t\timport fs\n\t}\n")
+		sb.WriteString("\t\timport fs\n\t}\n")
 	case "redirect":
 		to := redirTo
 		if to == "" {

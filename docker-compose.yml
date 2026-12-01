@@ -16,9 +16,6 @@ services:
     secrets:
       - metrics_token
     volumes:
-      - ${HOST_WWWROOT:-/www/wwwroot}:/www/wwwroot:ro
-      - ${HOST_STREAM_DIR:-/box/stream}:/box/stream:ro
-      - ${HOST_IMGLIB_DIR:-/noyacg/img/ImageLib/db}:/noyacg/img/ImageLib/db:ro
       - caddy_data:/data
       - caddy_config:/config
       - caddy_logs:/var/log/caddy

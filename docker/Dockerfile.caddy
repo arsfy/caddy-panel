@@ -35,3 +35,5 @@ RUN mkdir -p /data /config /var/log/caddy /run/caddy /run/caddy-supervisor \
     /var/lib/caddy-panel/state /var/lib/caddy-panel/snapshots /var/lib/caddy-panel/binaries
 
 ENTRYPOINT ["/usr/local/bin/caddy-supervisor"]
+HEALTHCHECK --interval=2s --timeout=3s --start-period=15s --retries=5 \
+    CMD ["/usr/local/bin/caddy-supervisor", "healthcheck"]

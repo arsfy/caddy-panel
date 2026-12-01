@@ -50,6 +50,7 @@ export function SiteEditor({
   const [dirtyMode, setDirtyMode] = useState<"none" | "visual" | "raw">("none")
   const [liveDiff, setLiveDiff] = useState<FileDiff>(file.diffFromActive)
   const [addressDraft, setAddressDraft] = useState("")
+  const defaultRootPath = `/srv/sites/${file.path.replace(/^sites\//, "").replace(/\.caddy$/, "")}`
 
   // Enable confirmation dialog for disabled sites
   const [enableModalOpen, setEnableModalOpen] = useState(false)
@@ -423,7 +424,7 @@ export function SiteEditor({
                   <div className="space-y-2 rounded-md border border-zinc-800/80 bg-zinc-950/40 p-3.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-zinc-200">
-                        静态根目录 (root)
+                        容器内的静态根目录 (root)
                       </span>
                       <Switch
                         checked={currentBlock.root.enabled}
@@ -433,7 +434,7 @@ export function SiteEditor({
                               ...currentBlock.root,
                               enabled,
                               matcher: currentBlock.root.matcher || "*",
-                              path: currentBlock.root.path || "/www/wwwroot/example",
+                              path: currentBlock.root.path || defaultRootPath,
                             },
                           })
                         }
@@ -442,7 +443,7 @@ export function SiteEditor({
                     {currentBlock.root.enabled && (
                       <Input
                         className="font-mono"
-                        placeholder="/www/wwwroot/site"
+                        placeholder={defaultRootPath}
                         value={currentBlock.root.path || ""}
                         onChange={(e) =>
                           updateBlock(activeBlockIdx, {

@@ -18,6 +18,7 @@ import type {
   DraftOverview,
   FileDetailResponse,
   GlobalFileView,
+  HostDirectory,
   RuntimeStatus,
   SiteFileView,
 } from "@/lib/types"
@@ -32,6 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/primitives"
 import { GlobalEditor } from "@/components/GlobalEditor"
+import { HostDirectoryPicker } from "@/components/HostDirectoryPicker"
 import { PluginBuilderPage } from "@/components/PluginBuilderPage"
 import { HistoryAndAuditPage, PublishDialog } from "@/components/PublishAndHistoryDialogs"
 import { SiteEditor } from "@/components/SiteEditor"
@@ -63,6 +65,8 @@ export default function App() {
   const [newSiteAddrs, setNewSiteAddrs] = useState("")
   const [newSiteMode, setNewSiteMode] = useState("proxy")
   const [newSiteTarget, setNewSiteTarget] = useState("127.0.0.1:8080")
+  const [hostDirectory, setHostDirectory] = useState<(HostDirectory & { managed: boolean }) | null>(null)
+  const isFileSite = newSiteMode === "static" || newSiteMode === "spa"
 
   // Toast message
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null)
@@ -233,7 +237,8 @@ export default function App() {
   }
 
   const handleCreateOrCopySite = async () => {
-    if (!draft || !newSiteName.trim()) return
+    if (!draft || !newSiteName.trim() || saving) return
+    setSaving(true)
     try {
       const addrs = newSiteAddrs
         .split(/[,\s]+/)
@@ -247,14 +252,17 @@ export default function App() {
         addresses: addrs.length > 0 ? addrs : undefined,
         mode: newSiteMode,
         upstream: newSiteMode === "proxy" ? newSiteTarget : undefined,
-        rootPath:
-          newSiteMode === "static" || newSiteMode === "spa" ? newSiteTarget : undefined,
+        rootPath: isFileSite && !hostDirectory ? newSiteTarget.trim() || undefined : undefined,
+        hostDirectory: isFileSite && !copySourcePath && hostDirectory
+          ? { root: hostDirectory.root, path: hostDirectory.path }
+          : undefined,
         redirectTo: newSiteMode === "redirect" ? newSiteTarget : undefined,
       })
       setNewSiteOpen(false)
       setNewSiteName("")
       setNewSiteAddrs("")
       setCopySourcePath("")
+      setHostDirectory(null)
       await loadWorkspace()
       setNav("sites")
       setSelectedSitePath(created.path)
@@ -262,6 +270,8 @@ export default function App() {
       notify(`站点 ${created.path} 已创建`)
     } catch (err) {
       notify(err instanceof Error ? err.message : "创建站点失败", true)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -498,6 +508,7 @@ export default function App() {
                       setCopySourcePath("")
                       setNewSiteName("")
                       setNewSiteAddrs("")
+                      setHostDirectory(null)
                       setNewSiteOpen(true)
                     }}
                   >
@@ -666,9 +677,10 @@ export default function App() {
                     onChange={(e) => {
                       const m = e.target.value
                       setNewSiteMode(m)
+                      setHostDirectory(null)
                       if (m === "proxy") setNewSiteTarget("127.0.0.1:8080")
                       else if (m === "redirect") setNewSiteTarget("https://noy.asia")
-                      else setNewSiteTarget(`/www/wwwroot/${newSiteName || "site"}`)
+                      else setNewSiteTarget("")
                     }}
                     className="h-8 w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-100"
                   >
@@ -678,28 +690,36 @@ export default function App() {
                     <option value="redirect">HTTP 重定向站点 (redir)</option>
                   </select>
                 </div>
-                <div>
-                  <label className="mb-1 block text-zinc-300">
-                    {newSiteMode === "proxy"
-                      ? "上游地址"
-                      : newSiteMode === "redirect"
-                        ? "重定向目标 URL"
-                        : "宿主机静态目录路径"}
-                  </label>
-                  <Input
-                    className="font-mono"
-                    value={newSiteTarget}
-                    onChange={(e) => setNewSiteTarget(e.target.value)}
-                  />
-                </div>
+                {!hostDirectory && (
+                  <div>
+                    <label className="mb-1 block text-zinc-300">
+                      {newSiteMode === "proxy"
+                        ? "上游地址"
+                        : newSiteMode === "redirect"
+                          ? "重定向目标 URL"
+                          : "Caddy 容器内的站点根目录"}
+                    </label>
+                    <Input
+                      className="font-mono"
+                      placeholder={isFileSite ? "留空使用 /srv/sites/<站点名>" : undefined}
+                      value={newSiteTarget}
+                      onChange={(e) => setNewSiteTarget(e.target.value)}
+                    />
+                  </div>
+                )}
+                {isFileSite && (
+                  <HostDirectoryPicker selected={hostDirectory} onSelect={setHostDirectory} />
+                )}
               </>
             )}
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setNewSiteOpen(false)}>
+            <Button variant="outline" disabled={saving} onClick={() => setNewSiteOpen(false)}>
               取消
             </Button>
-            <Button onClick={handleCreateOrCopySite}>创建站点</Button>
+            <Button disabled={saving || !newSiteName.trim()} onClick={handleCreateOrCopySite}>
+              {saving ? "正在创建…" : "创建站点"}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

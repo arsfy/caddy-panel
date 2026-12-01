@@ -8,5 +8,6 @@ secrets/metrics_token
 *.db-wal
 *.db-shm
 caddy-supervisor
+caddy-panel-host-agent
 builder
 panel

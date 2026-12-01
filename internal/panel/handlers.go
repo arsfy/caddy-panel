@@ -1,16 +1,19 @@
 package panel
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
 	"caddy-panel/internal/auth"
+	"caddy-panel/internal/hostagent"
 )
 
 type Handler struct {
@@ -43,6 +46,7 @@ func (h *Handler) RegisterRoutes(e *echo.Echo) {
 	api.POST("/draft/preview-patch", h.handlePreviewPatch)
 	api.PUT("/draft", h.handleSaveDraft)
 	api.POST("/draft/sites", h.handleCreateSite)
+	api.GET("/host-directories", h.handleHostDirectories)
 	api.POST("/draft/reset", h.handleResetDraft)
 	api.POST("/draft/validate", h.handleValidateDraft)
 
@@ -209,6 +213,30 @@ func (h *Handler) handleCreateSite(c *echo.Context) error {
 		return respondErr(c, err)
 	}
 	return c.JSON(http.StatusCreated, res)
+}
+
+func (h *Handler) handleHostDirectories(c *echo.Context) error {
+	if h.svc.cfg.HostAgent == nil {
+		return respondErr(c, &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "未配置宿主机 Agent"})
+	}
+	ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
+	defer cancel()
+	directories, err := h.svc.cfg.HostAgent.Directories(ctx, hostagent.Selection{
+		Root: c.QueryParam("root"),
+		Path: c.QueryParam("path"),
+	})
+	if err != nil {
+		return respondErr(c, hostDirectoryError(err))
+	}
+	return c.JSON(http.StatusOK, directories)
+}
+
+func hostDirectoryError(err error) *APIError {
+	var remote *hostagent.ResponseError
+	if errors.As(err, &remote) {
+		return &APIError{HTTPStatus: remote.Status, Code: "HOST_DIRECTORY_FAILED", Message: remote.Message}
+	}
+	return &APIError{HTTPStatus: 503, Code: "HOST_AGENT_UNAVAILABLE", Message: "无法连接宿主机 Agent"}
 }
 
 func (h *Handler) handleResetDraft(c *echo.Context) error {

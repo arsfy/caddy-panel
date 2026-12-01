@@ -9,4 +9,5 @@ secrets/metrics_token
 *.db-shm
 /panel
 /caddy-supervisor
+/caddy-panel-host-agent
 /builder

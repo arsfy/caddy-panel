@@ -19,6 +19,17 @@ func envOr(key, fallback string) string {
 }
 
 func main() {
+	supervisorSock := envOr("SUPERVISOR_SOCKET", "/run/caddy-supervisor/supervisor.sock")
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		status, err := supervisor.NewClient(supervisorSock).Status(ctx)
+		cancel()
+		if err != nil || !status.Running || status.ActiveRevision == 0 {
+			os.Exit(1)
+		}
+		return
+	}
+
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
@@ -31,7 +42,6 @@ func main() {
 		SeedDir:         envOr("CADDY_SEED_DIR", "/etc/caddy-seed"),
 		Logger:          logger,
 	}
-	supervisorSock := envOr("SUPERVISOR_SOCKET", "/run/caddy-supervisor/supervisor.sock")
 
 	mgr := supervisor.NewManager(cfg)
 	ctx, cancel := context.WithCancel(context.Background())

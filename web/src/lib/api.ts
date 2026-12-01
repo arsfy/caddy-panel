@@ -7,6 +7,8 @@ import type {
   FileDetailResponse,
   FileDiff,
   GlobalFileView,
+  HostDirectory,
+  HostDirectoryListing,
   LogRollChange,
   PluginSearchResult,
   RevisionItem,
@@ -133,6 +135,7 @@ export const api = {
     mode?: string
     upstream?: string
     rootPath?: string
+    hostDirectory?: HostDirectory
     redirectTo?: string
   }) =>
     request<FileDetailResponse>("/draft/sites", {
@@ -142,6 +145,11 @@ export const api = {
 
   resetDraft: () =>
     request<DraftOverview>("/draft/reset", { method: "POST" }),
+
+  hostDirectories: (directory?: HostDirectory) => {
+    const query = new URLSearchParams(directory && { root: directory.root, path: directory.path })
+    return request<HostDirectoryListing>(`/host-directories?${query}`)
+  },
 
   validateDraft: () =>
     request<ValidationReport>("/draft/validate", { method: "POST" }),

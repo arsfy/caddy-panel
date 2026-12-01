@@ -333,3 +333,12 @@ export interface AuditLogItem {
   ipAddress: string
   createdAt: string
 }
+export type HostDirectory = {
+  root: string
+  path: string
+}
+
+export type HostDirectoryListing = {
+  roots: { path: string; managed: boolean }[]
+  names: string[]
+}
