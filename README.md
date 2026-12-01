@@ -8,7 +8,6 @@ A self-hosted control plane for managing Caddy configurations, atomic deployment
 - **Safe Atomic Publishing & Rollbacks**: Validates full workspace drafts via `caddy adapt` and `caddy validate` with file/line diagnostics and unified diffs before reloading over a private Unix socket (`/load`) or restarting on log-rotation changes.
 - **Concurrency & Lock Protection**: Optimistic concurrency control (`baseRevision` + `draftVersion`) on drafts and a shared operation lock across publishes, rollbacks, and binary switches.
 - **Custom Plugin Builds & Binary Switching**: Search the official Caddy `/api/packages` registry (with offline SQLite caching), build custom Linux binaries asynchronously via `xcaddy` in an isolated container, validate against the active config, and switch binaries with automatic health-check rollback.
-- **Local-Only Security**: Panel publishes a loopback-only port (`127.0.0.1:18090` by default) with single-admin authentication backed by Docker Compose secrets and CSRF-protected `HttpOnly` sessions.
 
 ## Architecture
 
@@ -23,18 +22,6 @@ Run the installer on a Linux host (Debian/Ubuntu, RHEL/Fedora or compatible):
 ```bash
 bash <(curl -Lso- https://github.com/arsfy/caddy-panel/releases/latest/download/install.sh)
 ```
-
-### Installer options
-
-Pass options after the command, e.g. `bash <(curl -Lso- …/install.sh) --port 18100`:
-
-| Option | Environment | Default | Description |
-| --- | --- | --- | --- |
-| `--dir DIR` | `CADDY_PANEL_DIR` | `/opt/caddy-panel` | Install directory |
-| `--version TAG` | `CADDY_PANEL_VERSION` | latest release | Release tag to install |
-| `--port PORT` | `PANEL_PORT` | `18090` | Panel port on `127.0.0.1` |
-| `--yes` | `CADDY_PANEL_YES=1` | | Never prompt; continue past port warnings |
-| | `CADDY_PANEL_ADMIN_PASSWORD` | | Admin password for unattended installs |
 
 ### Upgrade
 

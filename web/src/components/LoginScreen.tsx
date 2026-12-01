@@ -37,9 +37,9 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: (username: s
   return (
     <div className="grid-bg relative flex min-h-screen items-center justify-center bg-zinc-950 px-4">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,var(--color-zinc-950)_70%)]" />
-      <div className="relative w-full max-w-[360px] animate-slide-up">
+      <div className="relative w-full max-w-90 animate-slide-up">
         <div className="mb-5 flex items-center gap-3">
-          <LogoMark className="h-9 w-9 [&_svg]:h-[18px] [&_svg]:w-[18px]" />
+          <LogoMark className="h-9 w-9 [&_svg]:h-8 [&_svg]:w-8" />
           <div>
             <h1 className="text-[15px] font-semibold text-zinc-50">Caddy Control Panel</h1>
             <p className="text-[11px] text-zinc-500">Sign in to manage sites, revisions and binaries</p>
@@ -54,7 +54,7 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: (username: s
             shake > 0 && "animate-shake"
           )}
         >
-          <div className="space-y-1">
+          <div className="gap-1 flex flex-col">
             <label htmlFor="login-user" className="text-[11px] font-medium text-zinc-400">
               Username
             </label>
@@ -69,7 +69,7 @@ export function LoginScreen({ onAuthenticated }: { onAuthenticated: (username: s
               />
             </div>
           </div>
-          <div className="space-y-1">
+          <div className="gap-1 flex flex-col">
             <label htmlFor="login-pass" className="text-[11px] font-medium text-zinc-400">
               Password
             </label>
