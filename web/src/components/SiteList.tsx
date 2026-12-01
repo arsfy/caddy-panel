@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react"
 import { Globe, Plus, Search, X } from "lucide-react"
-import { useHotkey } from "@/lib/hooks"
-import type { SiteSummary } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge, EmptyState, Kbd, Segmented, SkeletonRows, StatusDot, Tooltip } from "@/components/ui/primitives"
+import { useHotkey } from "@/lib/hooks"
+import type { SiteSummary } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 type Filter = "all" | "changed" | "disabled"
 
@@ -162,14 +162,20 @@ export function SiteList({
                       {s.name}
                     </span>
                     <span className="ml-auto flex shrink-0 items-center gap-1">
-                      {s.isNew && <Badge variant="emerald" className="h-4 px-1 text-[9.5px]">new</Badge>}
+                      {s.isNew && (
+                        <Badge variant="emerald" className="h-4 px-1 text-[9.5px]">
+                          new
+                        </Badge>
+                      )}
                       {s.modified && !s.isNew && (
                         <Tooltip content="Modified in draft">
                           <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                         </Tooltip>
                       )}
                       {s.blockCount > 1 && (
-                        <span className="rounded bg-zinc-800 px-1 text-[9.5px] text-zinc-400 tabular">{s.blockCount}×</span>
+                        <span className="rounded bg-zinc-800 px-1 text-[9.5px] text-zinc-400 tabular">
+                          {s.blockCount}×
+                        </span>
                       )}
                     </span>
                   </div>
@@ -189,7 +195,10 @@ export function SiteList({
               Deleted in draft
             </div>
             {deletedPaths.map((p) => (
-              <div key={p} className="flex items-center gap-2 px-3 py-1 font-mono text-[11px] text-zinc-600 line-through">
+              <div
+                key={p}
+                className="flex items-center gap-2 px-3 py-1 font-mono text-[11px] text-zinc-600 line-through"
+              >
                 <StatusDot tone="red" />
                 {p.replace(/^sites\//, "")}
               </div>
@@ -199,9 +208,7 @@ export function SiteList({
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t border-zinc-800 px-3 py-1 text-[10px] text-zinc-600">
-        <span className="tabular">
-          {filtered.length} shown
-        </span>
+        <span className="tabular">{filtered.length} shown</span>
         <span className="flex items-center gap-1">
           <Kbd>↑</Kbd>
           <Kbd>↓</Kbd> navigate

@@ -1,20 +1,5 @@
+import { AlertTriangle, Copy, Globe, Lock, Plus, Power, Route as RouteIcon, Settings2, Trash2, X } from "lucide-react"
 import { useEffect, useState } from "react"
-import {
-  AlertTriangle,
-  Copy,
-  Globe,
-  Lock,
-  Plus,
-  Power,
-  Route as RouteIcon,
-  Settings2,
-  Trash2,
-  X,
-} from "lucide-react"
-import { api } from "@/lib/api"
-import { useHotkey } from "@/lib/hooks"
-import type { FileDetailResponse, FileDiff, SiteBlockView, SiteFileView } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { CodeEditor } from "@/components/ui/code-editor"
 import { Input, Select, Textarea, WordsInput } from "@/components/ui/input"
@@ -35,8 +20,12 @@ import {
   Switch,
   Tooltip,
 } from "@/components/ui/primitives"
+import { api } from "@/lib/api"
+import { useHotkey } from "@/lib/hooks"
+import type { FileDetailResponse, FileDiff, SiteBlockView, SiteFileView } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { FileDiffList, UnifiedTextDiff } from "./DiffView"
-import { EditorToolbar, SaveButton, SettingRow, UnsavedBar, type EditorMode } from "./EditorChrome"
+import { type EditorMode, EditorToolbar, SaveButton, SettingRow, UnsavedBar } from "./EditorChrome"
 import { RouteTreeEditor } from "./RouteTreeEditor"
 
 function countEntries(entries?: SiteBlockView["entries"]): number {
@@ -88,13 +77,13 @@ export function SiteEditor({
     setAddressDraft("")
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset local edits only when a different file/version is loaded
   useEffect(() => {
     resetFromFile()
     setActiveBlockIdx(0)
     if (!file.siteView && file.parseError) {
       setMode("raw")
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.path, file.raw, file.draftVersion])
 
   const dirty = dirtyMode !== "none"
@@ -274,7 +263,13 @@ export function SiteEditor({
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
             This site is commented out in the draft and ignored by Caddy at runtime.
           </div>
-          <Button type="button" variant="secondary" size="xs" loading={enablePreviewing} onClick={handleToggleDisableClick}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            loading={enablePreviewing}
+            onClick={handleToggleDisableClick}
+          >
             Preview diff & enable
           </Button>
         </div>
@@ -375,7 +370,9 @@ export function SiteEditor({
                   icon={Globe}
                   title="Site addresses"
                   description="Bare domains enable automatic HTTPS; prefix with http:// for plain HTTP"
-                  actions={<span className="text-[10.5px] text-zinc-500 tabular">{currentBlock.addresses.length} total</span>}
+                  actions={
+                    <span className="text-[10.5px] text-zinc-500 tabular">{currentBlock.addresses.length} total</span>
+                  }
                   bodyClassName="p-2"
                 >
                   <div className="flex flex-wrap items-center gap-1">
@@ -417,7 +414,13 @@ export function SiteEditor({
                           }
                         }}
                       />
-                      <Button type="button" variant="secondary" size="xs" disabled={!addressDraft.trim()} onClick={addAddresses}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        disabled={!addressDraft.trim()}
+                        onClick={addAddresses}
+                      >
                         <Plus /> Add
                       </Button>
                     </div>
@@ -663,8 +666,8 @@ export function SiteEditor({
           <DialogHeader icon={Power} tone="emerald">
             <DialogTitle>Enable site · {file.path}</DialogTitle>
             <DialogDescription>
-              Removes the outer comment markers so Caddy loads this site into active routing. Review the diff
-              before proceeding.
+              Removes the outer comment markers so Caddy loads this site into active routing. Review the diff before
+              proceeding.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>

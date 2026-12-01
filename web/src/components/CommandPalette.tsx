@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { CornerDownLeft, Search, type LucideIcon } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { CornerDownLeft, type LucideIcon, Search } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Kbd } from "@/components/ui/primitives"
+import { cn } from "@/lib/utils"
 
 export interface Command {
   id: string
@@ -44,8 +44,6 @@ export function CommandPalette({
     })
   }, [commands, query])
 
-  useEffect(() => setIndex(0), [query])
-
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-idx="${index}"]`)?.scrollIntoView({ block: "nearest" })
   }, [index])
@@ -71,9 +69,11 @@ export function CommandPalette({
           <div className="flex items-center gap-2.5 border-b border-zinc-800 px-3">
             <Search className="h-4 w-4 shrink-0 text-zinc-500" />
             <input
-              autoFocus
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setIndex(0)
+              }}
               placeholder="Jump to a site, page or action..."
               className="h-11 flex-1 bg-transparent text-[13px] text-zinc-100 outline-none placeholder:text-zinc-600"
               onKeyDown={(e) => {

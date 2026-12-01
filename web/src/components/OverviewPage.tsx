@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react"
 import {
   Activity,
   ArrowRight,
@@ -13,20 +12,12 @@ import {
   Server,
   UploadCloud,
 } from "lucide-react"
+import { useEffect, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Badge, Callout, EmptyState, Panel, SkeletonRows, Stat, StatusDot, Tooltip } from "@/components/ui/primitives"
 import { api } from "@/lib/api"
 import type { AuditLogItem, DraftOverview, RevisionItem, RuntimeStatus } from "@/lib/types"
 import { cn, formatDuration, formatRelative, formatTime } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
-import {
-  Badge,
-  Callout,
-  EmptyState,
-  Panel,
-  SkeletonRows,
-  Stat,
-  StatusDot,
-  Tooltip,
-} from "@/components/ui/primitives"
 
 export function OverviewPage({
   draft,
@@ -46,6 +37,7 @@ export function OverviewPage({
   const [revisions, setRevisions] = useState<RevisionItem[] | null>(null)
   const [audit, setAudit] = useState<AuditLogItem[] | null>(null)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch whenever the active revision changes (publish / rollback)
   useEffect(() => {
     api
       .listRevisions()
@@ -93,8 +85,8 @@ export function OverviewPage({
 
         {draft?.isStale && (
           <Callout tone="red" title="Draft is stale">
-            The draft is based on revision #{draft.baseRevision} but #{draft.activeRevision} is active. Publishing is blocked
-            until you sync.
+            The draft is based on revision #{draft.baseRevision} but #{draft.activeRevision} is active. Publishing is
+            blocked until you sync.
           </Callout>
         )}
 
@@ -110,13 +102,21 @@ export function OverviewPage({
                 {sv?.running ? "Running" : "Down"}
               </span>
             }
-            sub={sv?.running ? `up ${formatDuration(sv.uptimeSeconds)} · PID ${sv.pid}` : runtime?.supervisorError || "supervisor unreachable"}
+            sub={
+              sv?.running
+                ? `up ${formatDuration(sv.uptimeSeconds)} · PID ${sv.pid}`
+                : runtime?.supervisorError || "supervisor unreachable"
+            }
           />
           <Stat
             icon={Cpu}
             label="Binary"
             loading={!runtime}
-            value={<span className="font-mono text-[13px]">{sv?.caddyVersion || runtime?.activeBinary?.caddyVersion || "—"}</span>}
+            value={
+              <span className="font-mono text-[13px]">
+                {sv?.caddyVersion || runtime?.activeBinary?.caddyVersion || "—"}
+              </span>
+            }
             sub={`${plugins} plugins · ${thirdPartyModules} non-std modules`}
           />
           <Stat
@@ -138,7 +138,11 @@ export function OverviewPage({
             label="Active revision"
             loading={loading}
             value={<span className="font-mono">#{draft?.activeRevision ?? "—"}</span>}
-            sub={runtime?.activeRevision ? `${runtime.activeRevision.source} · ${formatRelative(runtime.activeRevision.createdAt)}` : undefined}
+            sub={
+              runtime?.activeRevision
+                ? `${runtime.activeRevision.source} · ${formatRelative(runtime.activeRevision.createdAt)}`
+                : undefined
+            }
           />
           <Stat
             icon={Lock}
@@ -172,7 +176,12 @@ export function OverviewPage({
               {loading ? (
                 <SkeletonRows rows={3} dense />
               ) : pendingCount === 0 ? (
-                <EmptyState icon={CheckCircle2} title="Draft is in sync" description="No unpublished changes." className="py-6" />
+                <EmptyState
+                  icon={CheckCircle2}
+                  title="Draft is in sync"
+                  description="No unpublished changes."
+                  className="py-6"
+                />
               ) : (
                 <div className="divide-y divide-zinc-800/60">
                   {draft?.mainModified && (
@@ -197,7 +206,9 @@ export function OverviewPage({
                       <Badge variant={s.isNew ? "emerald" : "amber"}>{s.isNew ? "A" : "M"}</Badge>
                       <Globe className="h-3.5 w-3.5 text-zinc-500" />
                       <span className="font-mono text-[11.5px] text-zinc-200">{s.path}</span>
-                      <span className="truncate font-mono text-[10.5px] text-zinc-600">{(s.addresses || []).join(", ")}</span>
+                      <span className="truncate font-mono text-[10.5px] text-zinc-600">
+                        {(s.addresses || []).join(", ")}
+                      </span>
                       <ArrowRight className="ml-auto h-3 w-3 shrink-0 text-zinc-600" />
                     </button>
                   ))}
@@ -250,7 +261,12 @@ export function OverviewPage({
                           <td className="px-3 py-1.5">
                             <StatusDot tone={s.parseError ? "red" : s.disabled ? "zinc" : "emerald"} />
                           </td>
-                          <td className={cn("px-2 py-1.5 font-mono text-[11.5px]", s.disabled ? "text-zinc-500" : "text-zinc-100")}>
+                          <td
+                            className={cn(
+                              "px-2 py-1.5 font-mono text-[11.5px]",
+                              s.disabled ? "text-zinc-500" : "text-zinc-100"
+                            )}
+                          >
                             {s.name}
                           </td>
                           <td className="max-w-0 truncate px-2 py-1.5 font-mono text-[11px] text-zinc-500">
@@ -307,7 +323,9 @@ export function OverviewPage({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[11.5px] font-semibold text-zinc-100">#{r.revisionNumber}</span>
+                          <span className="font-mono text-[11.5px] font-semibold text-zinc-100">
+                            #{r.revisionNumber}
+                          </span>
                           <Badge variant={r.source === "rollback" ? "violet" : "zinc"}>{r.source}</Badge>
                           {r.isActive && <Badge variant="emerald">active</Badge>}
                           <Tooltip content={formatTime(r.createdAt)}>
@@ -352,7 +370,9 @@ export function OverviewPage({
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-[11px] text-zinc-200">{l.action}</span>
                           <span className="truncate font-mono text-[10.5px] text-zinc-500">{l.target}</span>
-                          <span className="ml-auto shrink-0 text-[10.5px] text-zinc-600">{formatRelative(l.createdAt)}</span>
+                          <span className="ml-auto shrink-0 text-[10.5px] text-zinc-600">
+                            {formatRelative(l.createdAt)}
+                          </span>
                         </div>
                         <div className="truncate text-[11px] text-zinc-500">{l.summary}</div>
                       </div>
@@ -377,7 +397,9 @@ export function OverviewPage({
               ) : (
                 <dl className="grid grid-cols-[90px_1fr] gap-x-3 gap-y-1 text-[11px]">
                   <dt className="text-zinc-500">Binary ID</dt>
-                  <dd className="truncate font-mono text-zinc-200">{sv?.activeBinaryId || runtime.activeBinary?.binaryId || "—"}</dd>
+                  <dd className="truncate font-mono text-zinc-200">
+                    {sv?.activeBinaryId || runtime.activeBinary?.binaryId || "—"}
+                  </dd>
                   <dt className="text-zinc-500">SHA-256</dt>
                   <dd className="truncate font-mono text-zinc-400" title={sv?.binarySha256}>
                     {sv?.binarySha256 ? `${sv.binarySha256.slice(0, 24)}…` : "—"}

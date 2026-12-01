@@ -6,14 +6,7 @@ const fieldBase =
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
   ({ className, type, ...props }, ref) => {
-    return (
-      <input
-        type={type}
-        className={cn("flex h-7 px-2", fieldBase, className)}
-        ref={ref}
-        {...props}
-      />
-    )
+    return <input type={type} className={cn("flex h-7 px-2", fieldBase, className)} ref={ref} {...props} />
   }
 )
 Input.displayName = "Input"
@@ -41,10 +34,10 @@ export function WordsInput({
   const words = value || []
   const key = words.join("\u0000")
   const [text, setText] = React.useState(words.join(" "))
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resync local text only when the parent's word list actually changes
   React.useEffect(() => {
     // Resync only when the parent value diverges from what the local text parses to.
     if (parseWords(text, commas).join("\u0000") !== key) setText(words.join(" "))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   return (
     <Input
@@ -58,34 +51,24 @@ export function WordsInput({
   )
 }
 
-export const Textarea = React.forwardRef<
-  HTMLTextAreaElement,
-  React.TextareaHTMLAttributes<HTMLTextAreaElement>
->(({ className, ...props }, ref) => {
-  return (
-    <textarea
-      className={cn("flex min-h-[72px] px-2 py-1.5 leading-5", fieldBase, className)}
-      ref={ref}
-      {...props}
-    />
-  )
-})
+export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
+  ({ className, ...props }, ref) => {
+    return (
+      <textarea className={cn("flex min-h-[72px] px-2 py-1.5 leading-5", fieldBase, className)} ref={ref} {...props} />
+    )
+  }
+)
 Textarea.displayName = "Textarea"
 
-export const Select = React.forwardRef<
-  HTMLSelectElement,
-  React.SelectHTMLAttributes<HTMLSelectElement>
->(({ className, children, ...props }, ref) => {
-  return (
-    <select
-      ref={ref}
-      className={cn("h-7 cursor-pointer px-2", fieldBase, className)}
-      {...props}
-    >
-      {children}
-    </select>
-  )
-})
+export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(
+  ({ className, children, ...props }, ref) => {
+    return (
+      <select ref={ref} className={cn("h-7 cursor-pointer px-2", fieldBase, className)} {...props}>
+        {children}
+      </select>
+    )
+  }
+)
 Select.displayName = "Select"
 
 /** Compact label + control + optional hint, used throughout dense forms. */
@@ -107,10 +90,7 @@ export function Field({
 }) {
   return (
     <div className={cn("min-w-0 space-y-1", className)}>
-      <label
-        htmlFor={htmlFor}
-        className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400"
-      >
+      <label htmlFor={htmlFor} className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
         <span className="truncate">{label}</span>
         {code && (
           <code className="whitespace-nowrap rounded bg-zinc-900 px-1 py-px text-[10px] font-normal text-zinc-500">

@@ -1,7 +1,7 @@
-import { useState } from "react"
 import { ChevronDown, ChevronRight, FileDiff as FileDiffIcon, GitCompare } from "lucide-react"
-import type { FileDiff } from "@/lib/types"
+import { useState } from "react"
 import { Badge, EmptyState } from "@/components/ui/primitives"
+import type { FileDiff } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 function lineClass(line: string) {
@@ -13,11 +13,9 @@ function lineClass(line: string) {
 }
 
 export function UnifiedTextDiff({ unified, bare }: { unified: string; bare?: boolean }) {
-  if (!unified || !unified.trim()) {
+  if (!unified?.trim()) {
     return (
-      <div className="py-6 text-center text-[11px] text-zinc-500">
-        Identical to base version (no byte differences)
-      </div>
+      <div className="py-6 text-center text-[11px] text-zinc-500">Identical to base version (no byte differences)</div>
     )
   }
   const lines = unified.split("\n")
@@ -74,9 +72,7 @@ function FileDiffCard({ d, defaultOpen }: { d: FileDiff; defaultOpen: boolean })
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
           )}
           <span className="truncate font-mono text-[11.5px] font-medium text-zinc-100">{d.path}</span>
-          <Badge
-            variant={d.status === "added" ? "emerald" : d.status === "deleted" ? "red" : "amber"}
-          >
+          <Badge variant={d.status === "added" ? "emerald" : d.status === "deleted" ? "red" : "amber"}>
             {d.status === "added" ? "Added" : d.status === "deleted" ? "Deleted" : "Modified"}
           </Badge>
         </div>

@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Boxes,
   Check,
@@ -17,15 +16,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react"
-import { api } from "@/lib/api"
-import type {
-  AsyncTaskItem,
-  CaddyBinaryItem,
-  Diagnostic,
-  PluginPackage,
-  PluginSearchResult,
-} from "@/lib/types"
-import { cn, formatBytes, formatRelative, formatTime } from "@/lib/utils"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, Input } from "@/components/ui/input"
 import {
@@ -46,6 +37,9 @@ import {
   StatusDot,
   Tooltip,
 } from "@/components/ui/primitives"
+import { api } from "@/lib/api"
+import type { AsyncTaskItem, CaddyBinaryItem, Diagnostic, PluginPackage, PluginSearchResult } from "@/lib/types"
+import { cn, formatBytes, formatRelative, formatTime } from "@/lib/utils"
 
 const REQUIRED_DEFAULTS = [
   { packagePath: "github.com/fvbommel/caddy-combine-ip-ranges", version: "" },
@@ -141,6 +135,7 @@ export function PluginBuilderPage({
     }
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: initial load on mount only
   useEffect(() => {
     void loadRegistry("", false)
     void loadBinaries()
@@ -152,11 +147,11 @@ export function PluginBuilderPage({
         if (running) setActiveTask(running)
       })
       .catch(() => {})
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Debounced search-as-you-type
   const firstRun = useRef(true)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: debounced search keyed on the query text only
   useEffect(() => {
     if (firstRun.current) {
       firstRun.current = false
@@ -164,10 +159,10 @@ export function PluginBuilderPage({
     }
     const t = setTimeout(() => void loadRegistry(query, false), 350)
     return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query])
 
   // Poll running build/switch task
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restart polling only when the tracked task or its status changes
   useEffect(() => {
     if (!activeTask || !RUNNING(activeTask)) return
     const timer = setInterval(async () => {
@@ -192,10 +187,10 @@ export function PluginBuilderPage({
       }
     }, 1000)
     return () => clearInterval(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTask?.taskId, activeTask?.status])
 
   // Auto-scroll the console to the newest log line
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever new log output arrives
   useEffect(() => {
     const el = logRef.current
     if (el) el.scrollTop = el.scrollHeight
@@ -289,7 +284,10 @@ export function PluginBuilderPage({
             onClick={() => setConsoleOpen(true)}
             className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-700 cursor-pointer"
           >
-            <StatusDot tone={taskRunning ? "amber" : activeTask.status === "succeeded" ? "emerald" : "red"} pulse={taskRunning} />
+            <StatusDot
+              tone={taskRunning ? "amber" : activeTask.status === "succeeded" ? "emerald" : "red"}
+              pulse={taskRunning}
+            />
             <span className="font-mono">{activeTask.taskType}</span>
             <span className="text-zinc-500">{activeTask.status}</span>
             <Elapsed from={activeTask.startedAt || activeTask.createdAt} to={activeTask.finishedAt} />
@@ -352,7 +350,11 @@ export function PluginBuilderPage({
               {searching && !searchResult ? (
                 <SkeletonRows rows={8} />
               ) : packages.length === 0 ? (
-                <EmptyState icon={Search} title="No matching plugins" description="Try a different module name or package path." />
+                <EmptyState
+                  icon={Search}
+                  title="No matching plugins"
+                  description="Try a different module name or package path."
+                />
               ) : (
                 <div className={cn("divide-y divide-zinc-800/60 transition-opacity", searching && "opacity-60")}>
                   {packages.slice(0, 80).map((pkg: PluginPackage) => {
@@ -380,11 +382,15 @@ export function PluginBuilderPage({
                         </button>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate font-mono text-[11.5px] font-medium text-zinc-100">{pkg.path}</span>
+                            <span className="truncate font-mono text-[11.5px] font-medium text-zinc-100">
+                              {pkg.path}
+                            </span>
                             {pkg.version && <Badge variant="zinc">{pkg.version}</Badge>}
                             {pkg.required && <Badge variant="emerald">required by config</Badge>}
                             {pkg.downloads > 0 && (
-                              <span className="text-[10.5px] text-zinc-600 tabular">{pkg.downloads.toLocaleString()} dl</span>
+                              <span className="text-[10.5px] text-zinc-600 tabular">
+                                {pkg.downloads.toLocaleString()} dl
+                              </span>
                             )}
                           </div>
                           {pkg.description && (
@@ -395,7 +401,10 @@ export function PluginBuilderPage({
                           {pkg.modules?.length > 0 && (
                             <div className="mt-1 flex flex-wrap gap-1">
                               {pkg.modules.slice(0, 6).map((m) => (
-                                <span key={m.name} className="rounded bg-zinc-900 px-1.5 py-px font-mono text-[10px] text-zinc-400">
+                                <span
+                                  key={m.name}
+                                  className="rounded bg-zinc-900 px-1.5 py-px font-mono text-[10px] text-zinc-400"
+                                >
                                   {m.name}
                                 </span>
                               ))}
@@ -535,7 +544,9 @@ export function PluginBuilderPage({
                 <div className="flex min-w-0 items-center gap-2 text-[11.5px]">
                   <Terminal className="h-3.5 w-3.5 text-emerald-400" />
                   <span className="truncate font-mono font-medium text-zinc-100">{activeTask.taskId}</span>
-                  <span className="text-zinc-500">{activeTask.taskType === "build" ? "plugin build" : "binary switch"}</span>
+                  <span className="text-zinc-500">
+                    {activeTask.taskType === "build" ? "plugin build" : "binary switch"}
+                  </span>
                   <Badge variant={taskVariant(activeTask.status)} dot>
                     {activeTask.status}
                   </Badge>
@@ -556,7 +567,9 @@ export function PluginBuilderPage({
                       <X /> Dismiss
                     </Button>
                   )}
-                  <ChevronDown className={cn("h-3.5 w-3.5 text-zinc-500 transition-transform", !consoleOpen && "-rotate-90")} />
+                  <ChevronDown
+                    className={cn("h-3.5 w-3.5 text-zinc-500 transition-transform", !consoleOpen && "-rotate-90")}
+                  />
                 </div>
               </button>
               <ProgressBar active={taskRunning} />
@@ -613,10 +626,21 @@ export function PluginBuilderPage({
                     {binaries.map((bin) => {
                       const plugins = parsePlugins(bin.pluginsJson)
                       return (
-                        <tr key={bin.binaryId} className={cn("transition-colors hover:bg-zinc-900/40", bin.isActive && "bg-emerald-500/[0.03]")}>
+                        <tr
+                          key={bin.binaryId}
+                          className={cn(
+                            "transition-colors hover:bg-zinc-900/40",
+                            bin.isActive && "bg-emerald-500/[0.03]"
+                          )}
+                        >
                           <td className="px-3 py-2">
                             <div className="flex items-center gap-2">
-                              <Cpu className={cn("h-3.5 w-3.5 shrink-0", bin.isActive ? "text-emerald-400" : "text-zinc-500")} />
+                              <Cpu
+                                className={cn(
+                                  "h-3.5 w-3.5 shrink-0",
+                                  bin.isActive ? "text-emerald-400" : "text-zinc-500"
+                                )}
+                              />
                               <span className="font-mono text-[11.5px] font-medium text-zinc-100">{bin.binaryId}</span>
                               <Badge variant={bin.source === "bundled" ? "sky" : "zinc"}>
                                 {bin.source === "bundled" ? "bundled" : "xcaddy"}
@@ -640,11 +664,16 @@ export function PluginBuilderPage({
                               >
                                 <div className="flex items-center gap-1 overflow-hidden">
                                   {plugins.slice(0, 2).map((p) => (
-                                    <span key={p.packagePath} className="truncate rounded border border-zinc-800 bg-zinc-900 px-1.5 py-px font-mono text-[10.5px] text-zinc-300">
+                                    <span
+                                      key={p.packagePath}
+                                      className="truncate rounded border border-zinc-800 bg-zinc-900 px-1.5 py-px font-mono text-[10.5px] text-zinc-300"
+                                    >
                                       {p.packagePath.split("/").slice(-1)[0]}
                                     </span>
                                   ))}
-                                  {plugins.length > 2 && <span className="shrink-0 text-[10.5px] text-zinc-500">+{plugins.length - 2}</span>}
+                                  {plugins.length > 2 && (
+                                    <span className="shrink-0 text-[10.5px] text-zinc-500">+{plugins.length - 2}</span>
+                                  )}
                                 </div>
                               </Tooltip>
                             ) : (
@@ -669,7 +698,9 @@ export function PluginBuilderPage({
                               <span className="text-zinc-600">—</span>
                             )}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono text-[11px] text-zinc-400 tabular">{formatBytes(bin.sizeBytes)}</td>
+                          <td className="px-3 py-2 text-right font-mono text-[11px] text-zinc-400 tabular">
+                            {formatBytes(bin.sizeBytes)}
+                          </td>
                           <td className="px-3 py-2 text-[11px] text-zinc-400">
                             <Tooltip content={formatTime(bin.createdAt)}>
                               <span>{formatRelative(bin.createdAt)}</span>
@@ -681,7 +712,12 @@ export function PluginBuilderPage({
                                 <CheckCircle2 /> Active
                               </Badge>
                             ) : (
-                              <Button variant="secondary" size="xs" disabled={taskRunning} onClick={() => openSwitchDialog(bin)}>
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                disabled={taskRunning}
+                                onClick={() => openSwitchDialog(bin)}
+                              >
                                 <ShieldCheck /> Validate & switch
                               </Button>
                             )}
@@ -705,13 +741,15 @@ export function PluginBuilderPage({
               Switch binary · <span className="font-mono">{switchCandidate?.binaryId}</span>
             </DialogTitle>
             <DialogDescription>
-              Switching restarts the Caddy subprocess ({switchCandidate?.caddyVersion}) and may briefly interrupt traffic.
-              If startup or health checks fail, the supervisor restores the previous binary automatically.
+              Switching restarts the Caddy subprocess ({switchCandidate?.caddyVersion}) and may briefly interrupt
+              traffic. If startup or health checks fail, the supervisor restores the previous binary automatically.
             </DialogDescription>
           </DialogHeader>
           <ProgressBar active={validatingCandidate} />
           <DialogBody>
-            {validatingCandidate && <LoadingState label="Running adapt & validate preflight with the candidate binary..." className="py-6" />}
+            {validatingCandidate && (
+              <LoadingState label="Running adapt & validate preflight with the candidate binary..." className="py-6" />
+            )}
             {!validatingCandidate && candidateCheck && (
               <div className="animate-fade-in">
                 {candidateCheck.ok ? (
@@ -736,7 +774,12 @@ export function PluginBuilderPage({
             <Button variant="outline" size="sm" disabled={switching} onClick={() => setSwitchCandidate(null)}>
               Cancel
             </Button>
-            <Button size="sm" disabled={validatingCandidate || !candidateCheck?.ok} loading={switching} onClick={confirmSwitchBinary}>
+            <Button
+              size="sm"
+              disabled={validatingCandidate || !candidateCheck?.ok}
+              loading={switching}
+              onClick={confirmSwitchBinary}
+            >
               Confirm restart & switch
             </Button>
           </DialogFooter>

@@ -1,5 +1,5 @@
-import * as React from "react"
 import { CheckCircle2, Info, X, XCircle } from "lucide-react"
+import * as React from "react"
 import { cn } from "@/lib/utils"
 
 type ToastKind = "success" | "error" | "info"

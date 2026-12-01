@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useState } from "react"
 import {
   Circle,
   ExternalLink,
@@ -7,24 +6,14 @@ import {
   Lock,
   RefreshCw,
   RotateCcw,
-  Search,
   ScrollText,
+  Search,
   Server,
   ShieldCheck,
   Terminal,
   UploadCloud,
 } from "lucide-react"
-import { api, ApiClientError } from "@/lib/api"
-import type {
-  AuditLogItem,
-  DraftOverview,
-  FileDiff,
-  LogRollChange,
-  RevisionItem,
-  RuntimeStatus,
-  ValidationReport,
-} from "@/lib/types"
-import { cn, formatDuration, formatRelative, formatTime, modKey } from "@/lib/utils"
+import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -51,21 +40,24 @@ import {
   TabsTrigger,
   Tooltip,
 } from "@/components/ui/primitives"
+import { ApiClientError, api } from "@/lib/api"
+import type {
+  AuditLogItem,
+  DraftOverview,
+  FileDiff,
+  LogRollChange,
+  RevisionItem,
+  RuntimeStatus,
+  ValidationReport,
+} from "@/lib/types"
+import { cn, formatDuration, formatRelative, formatTime, modKey } from "@/lib/utils"
 import { FileDiffList } from "./DiffView"
 
 /* ------------------------------------------------------------------ */
 /* Publish dialog                                                     */
 /* ------------------------------------------------------------------ */
 
-function Step({
-  n,
-  label,
-  state,
-}: {
-  n: number
-  label: string
-  state: "done" | "active" | "pending" | "error"
-}) {
+function Step({ n, label, state }: { n: number; label: string; state: "done" | "active" | "pending" | "error" }) {
   return (
     <div className="flex items-center gap-1.5">
       <span
@@ -129,9 +121,9 @@ export function PublishDialog({
       .finally(() => setLoading(false))
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: validate once each time the dialog opens
   useEffect(() => {
     if (open) runValidation()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const canPublish = !loading && !publishing && !!report?.valid && !(report.requiresRestart && !confirmRestart)
@@ -172,8 +164,8 @@ export function PublishDialog({
         <DialogHeader icon={UploadCloud} tone="emerald">
           <DialogTitle>Validate & publish configuration</DialogTitle>
           <DialogDescription>
-            Runs <code className="text-zinc-300">adapt</code> + <code className="text-zinc-300">validate</code> with
-            the active Caddy binary, then hot-reloads over the private admin socket and commits an atomic snapshot.
+            Runs <code className="text-zinc-300">adapt</code> + <code className="text-zinc-300">validate</code> with the
+            active Caddy binary, then hot-reloads over the private admin socket and commits an atomic snapshot.
           </DialogDescription>
         </DialogHeader>
 
@@ -199,7 +191,11 @@ export function PublishDialog({
               <div className="mx-auto w-64 space-y-1.5 text-[11px] text-zinc-500">
                 {["Rendering draft Caddyfile tree", "caddy adapt → JSON", "caddy validate", "Computing file diffs"].map(
                   (s, i) => (
-                    <div key={s} className="flex items-center gap-2 animate-slide-up" style={{ animationDelay: `${i * 120}ms` }}>
+                    <div
+                      key={s}
+                      className="flex items-center gap-2 animate-slide-up"
+                      style={{ animationDelay: `${i * 120}ms` }}
+                    >
                       <Circle className="h-2.5 w-2.5" /> {s}
                     </div>
                   )
@@ -248,8 +244,9 @@ export function PublishDialog({
                             size="xs"
                             variant="outline"
                             onClick={() => {
+                              if (!d.file) return
                               onOpenChange(false)
-                              onJumpToFile(d.file!)
+                              onJumpToFile(d.file)
                             }}
                           >
                             <ExternalLink /> Open
@@ -313,7 +310,9 @@ export function PublishDialog({
             <Button size="sm" disabled={!canPublish} loading={publishing} onClick={handlePublish}>
               <UploadCloud />
               {publishing ? "Publishing..." : "Publish atomically"}
-              {!publishing && <Kbd className="ml-0.5 border-emerald-700/50 bg-emerald-600/40 text-emerald-950">{modKey}↵</Kbd>}
+              {!publishing && (
+                <Kbd className="ml-0.5 border-emerald-700/50 bg-emerald-600/40 text-emerald-950">{modKey}↵</Kbd>
+              )}
             </Button>
           </div>
         </DialogFooter>
@@ -360,11 +359,7 @@ export function HistoryAndAuditPage({
   const loadAll = async (manual = false) => {
     if (manual) setRefreshing(true)
     try {
-      const [revRes, logRes, rtRes] = await Promise.all([
-        api.listRevisions(),
-        api.listAuditLogs(),
-        api.runtimeStatus(),
-      ])
+      const [revRes, logRes, rtRes] = await Promise.all([api.listRevisions(), api.listAuditLogs(), api.runtimeStatus()])
       setRevisions(revRes.revisions || [])
       setAuditLogs(logRes.logs || [])
       setRuntime(rtRes)
@@ -376,9 +371,9 @@ export function HistoryAndAuditPage({
     }
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: initial load on mount only
   useEffect(() => {
     void loadAll()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const inspectRevision = async (revNum: number) => {
@@ -454,16 +449,30 @@ export function HistoryAndAuditPage({
                   {sv?.running ? "Running" : "Stopped"}
                 </span>
               }
-              sub={sv?.running ? `PID ${sv.pid} · up ${formatDuration(sv.uptimeSeconds)}` : runtime?.supervisorError || "Supervisor unreachable"}
+              sub={
+                sv?.running
+                  ? `PID ${sv.pid} · up ${formatDuration(sv.uptimeSeconds)}`
+                  : runtime?.supervisorError || "Supervisor unreachable"
+              }
             />
             <Stat
               icon={History}
               label="Active revision"
               loading={loading}
               value={<span className="font-mono">#{runtime?.activeRevision?.revisionNumber ?? "—"}</span>}
-              sub={runtime?.activeRevision ? `${runtime.activeRevision.source} · ${formatRelative(runtime.activeRevision.createdAt)}` : undefined}
+              sub={
+                runtime?.activeRevision
+                  ? `${runtime.activeRevision.source} · ${formatRelative(runtime.activeRevision.createdAt)}`
+                  : undefined
+              }
             />
-            <Stat icon={ScrollText} label="Revisions" loading={loading} value={revisions.length} sub={`${auditLogs.length} audit events`} />
+            <Stat
+              icon={ScrollText}
+              label="Revisions"
+              loading={loading}
+              value={revisions.length}
+              sub={`${auditLogs.length} audit events`}
+            />
             <Stat
               icon={Terminal}
               label="Admin socket"
@@ -506,7 +515,11 @@ export function HistoryAndAuditPage({
                 {loading ? (
                   <SkeletonRows rows={6} dense />
                 ) : revisions.length === 0 ? (
-                  <EmptyState icon={History} title="No revisions yet" description="Publish the draft to create the first revision." />
+                  <EmptyState
+                    icon={History}
+                    title="No revisions yet"
+                    description="Publish the draft to create the first revision."
+                  />
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[860px] text-left text-xs">
@@ -545,7 +558,9 @@ export function HistoryAndAuditPage({
                               <div className="flex items-center gap-1.5">
                                 {r.isActive && <Badge variant="emerald">Active</Badge>}
                                 {r.restarted && <Badge variant="amber">Restarted</Badge>}
-                                <span className="truncate text-zinc-300">{r.comment || <span className="text-zinc-600">—</span>}</span>
+                                <span className="truncate text-zinc-300">
+                                  {r.comment || <span className="text-zinc-600">—</span>}
+                                </span>
                               </div>
                             </td>
                             <td className="px-3 py-1.5 font-mono text-[11px] text-zinc-400">{r.caddyVersion || "—"}</td>
@@ -623,9 +638,14 @@ export function HistoryAndAuditPage({
                       <tbody className="divide-y divide-zinc-800/60">
                         {filteredAudit.map((l) => (
                           <tr key={l.id} className="transition-colors hover:bg-zinc-900/40">
-                            <td className="whitespace-nowrap px-3 py-1.5 font-mono text-[11px] text-zinc-500 tabular">{formatTime(l.createdAt)}</td>
+                            <td className="whitespace-nowrap px-3 py-1.5 font-mono text-[11px] text-zinc-500 tabular">
+                              {formatTime(l.createdAt)}
+                            </td>
                             <td className="px-3 py-1.5 font-mono text-[11px] text-zinc-200">{l.action}</td>
-                            <td className="max-w-0 truncate px-3 py-1.5 font-mono text-[11px] text-zinc-400" title={l.target}>
+                            <td
+                              className="max-w-0 truncate px-3 py-1.5 font-mono text-[11px] text-zinc-400"
+                              title={l.target}
+                            >
                               {l.target}
                             </td>
                             <td className="px-3 py-1.5">
@@ -666,7 +686,13 @@ export function HistoryAndAuditPage({
                 ) : (
                   <pre className="max-h-[calc(100vh-300px)] overflow-auto p-3 font-mono text-[11px] leading-[18px] text-zinc-400 whitespace-pre-wrap">
                     {recentLogs.map((line, i) => (
-                      <div key={i} className={cn(/error|fail|panic/i.test(line) && "text-red-300", /warn/i.test(line) && "text-amber-300")}>
+                      <div
+                        key={i}
+                        className={cn(
+                          /error|fail|panic/i.test(line) && "text-red-300",
+                          /warn/i.test(line) && "text-amber-300"
+                        )}
+                      >
                         <span className="mr-3 select-none text-zinc-700 tabular">{String(i + 1).padStart(3, " ")}</span>
                         {line}
                       </div>
@@ -690,7 +716,8 @@ export function HistoryAndAuditPage({
             <DialogDescription>
               {revDetail ? (
                 <>
-                  {revDetail.revision.source} by {revDetail.revision.createdBy} · {formatTime(revDetail.revision.createdAt)}
+                  {revDetail.revision.source} by {revDetail.revision.createdBy} ·{" "}
+                  {formatTime(revDetail.revision.createdAt)}
                   {revDetail.revision.comment ? ` · “${revDetail.revision.comment}”` : ""}
                 </>
               ) : (
@@ -724,9 +751,7 @@ export function HistoryAndAuditPage({
                 />
               </div>
             )}
-            {!revLoading && !revDetail && (
-              <EmptyState icon={FileWarning} title="Revision details unavailable" />
-            )}
+            {!revLoading && !revDetail && <EmptyState icon={FileWarning} title="Revision details unavailable" />}
           </DialogBody>
 
           <DialogFooter>

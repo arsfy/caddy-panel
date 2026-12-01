@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity,
   AlertTriangle,
@@ -15,10 +14,17 @@ import {
   Settings2,
   UploadCloud,
 } from "lucide-react"
-import { api, ApiClientError, setCSRFToken } from "@/lib/api"
-import { useDelayed, useHotkey, useInflight } from "@/lib/hooks"
-import type { DraftOverview, FileDetailResponse, GlobalFileView, RuntimeStatus, SiteFileView } from "@/lib/types"
-import { cn, modKey } from "@/lib/utils"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type Command, CommandPalette } from "@/components/CommandPalette"
+import { GlobalEditor } from "@/components/GlobalEditor"
+import { LoginScreen } from "@/components/LoginScreen"
+import { NewSiteDialog } from "@/components/NewSiteDialog"
+import { OverviewPage } from "@/components/OverviewPage"
+import { PluginBuilderPage } from "@/components/PluginBuilderPage"
+import { HistoryAndAuditPage, PublishDialog } from "@/components/PublishAndHistoryDialogs"
+import { BootSplash, type NavSection, Sidebar, StatusBar } from "@/components/Shell"
+import { SiteEditor } from "@/components/SiteEditor"
+import { SiteList } from "@/components/SiteList"
 import { Button } from "@/components/ui/button"
 import {
   Badge,
@@ -31,16 +37,10 @@ import {
   TooltipProvider,
 } from "@/components/ui/primitives"
 import { ToastProvider, useToast } from "@/components/ui/toast"
-import { CommandPalette, type Command } from "@/components/CommandPalette"
-import { GlobalEditor } from "@/components/GlobalEditor"
-import { LoginScreen } from "@/components/LoginScreen"
-import { NewSiteDialog } from "@/components/NewSiteDialog"
-import { OverviewPage } from "@/components/OverviewPage"
-import { PluginBuilderPage } from "@/components/PluginBuilderPage"
-import { HistoryAndAuditPage, PublishDialog } from "@/components/PublishAndHistoryDialogs"
-import { BootSplash, Sidebar, StatusBar, type NavSection } from "@/components/Shell"
-import { SiteEditor } from "@/components/SiteEditor"
-import { SiteList } from "@/components/SiteList"
+import { ApiClientError, api, setCSRFToken } from "@/lib/api"
+import { useDelayed, useHotkey, useInflight } from "@/lib/hooks"
+import type { DraftOverview, FileDetailResponse, GlobalFileView, RuntimeStatus, SiteFileView } from "@/lib/types"
+import { cn, modKey } from "@/lib/utils"
 
 const NAV_LABELS: Record<NavSection, string> = {
   overview: "Overview",
@@ -307,11 +307,14 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
     return () => window.removeEventListener("beforeunload", h)
   }, [editorDirty])
 
-  const handleLogout = () =>
-    guard(async () => {
-      await api.logout().catch(() => {})
-      onSignedOut()
-    })
+  const handleLogout = useCallback(
+    () =>
+      guard(async () => {
+        await api.logout().catch(() => {})
+        onSignedOut()
+      }),
+    [guard, onSignedOut]
+  )
 
   /* ---------------------------- draft mutations ---------------------------- */
 
@@ -408,17 +411,50 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
 
   const commands = useMemo<Command[]>(() => {
     const list: Command[] = [
-      { id: "nav-overview", group: "Navigate", label: "Overview", icon: LayoutDashboard, run: () => setNav("overview") },
+      {
+        id: "nav-overview",
+        group: "Navigate",
+        label: "Overview",
+        icon: LayoutDashboard,
+        run: () => setNav("overview"),
+      },
       { id: "nav-sites", group: "Navigate", label: "Sites", icon: Globe, run: () => setNav("sites") },
-      { id: "nav-global", group: "Navigate", label: "Global & Snippets", hint: "Caddyfile", icon: Settings2, run: () => setNav("global") },
+      {
+        id: "nav-global",
+        group: "Navigate",
+        label: "Global & Snippets",
+        hint: "Caddyfile",
+        icon: Settings2,
+        run: () => setNav("global"),
+      },
       { id: "nav-plugins", group: "Navigate", label: "Plugins & Builder", icon: Boxes, run: () => setNav("plugins") },
       { id: "nav-history", group: "Navigate", label: "History & Audit", icon: Activity, run: () => setNav("history") },
-      { id: "act-publish", group: "Actions", label: "Validate & publish draft", icon: UploadCloud, keywords: "deploy release", run: () => setPublishOpen(true) },
+      {
+        id: "act-publish",
+        group: "Actions",
+        label: "Validate & publish draft",
+        icon: UploadCloud,
+        keywords: "deploy release",
+        run: () => setPublishOpen(true),
+      },
       { id: "act-new", group: "Actions", label: "Create new site", icon: Plus, keywords: "add", run: openNewSite },
-      { id: "act-sidebar", group: "Actions", label: collapsed ? "Expand sidebar" : "Collapse sidebar", icon: PanelLeft, run: () => setCollapsed((c) => !c) },
+      {
+        id: "act-sidebar",
+        group: "Actions",
+        label: collapsed ? "Expand sidebar" : "Collapse sidebar",
+        icon: PanelLeft,
+        run: () => setCollapsed((c) => !c),
+      },
     ]
     if (draft?.hasUnpublishedChanges) {
-      list.push({ id: "act-reset", group: "Actions", label: "Reset draft to active revision", icon: RotateCcw, keywords: "discard", run: () => setResetConfirmOpen(true) })
+      list.push({
+        id: "act-reset",
+        group: "Actions",
+        label: "Reset draft to active revision",
+        icon: RotateCcw,
+        keywords: "discard",
+        run: () => setResetConfirmOpen(true),
+      })
     }
     list.push({ id: "act-logout", group: "Actions", label: "Sign out", icon: LogOut, run: handleLogout })
     for (const s of draft?.sites || []) {
@@ -433,8 +469,7 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
       })
     }
     return list
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, collapsed, setNav, openSite, openNewSite])
+  }, [draft, collapsed, setNav, openSite, openNewSite, handleLogout])
 
   /* --------------------------------- render -------------------------------- */
 
@@ -504,7 +539,12 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
               </div>
 
               {draft?.hasUnpublishedChanges && (
-                <Button variant="ghost" size="sm" onClick={() => setResetConfirmOpen(true)} title="Discard unpublished changes">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setResetConfirmOpen(true)}
+                  title="Discard unpublished changes"
+                >
                   <RotateCcw /> Reset
                 </Button>
               )}
@@ -527,8 +567,8 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-400" />
                 <span>
-                  <b>Conflict:</b> draft is based on revision #{draft.baseRevision} but #{draft.activeRevision} is active.
-                  Publishing is blocked to prevent overwriting live changes.
+                  <b>Conflict:</b> draft is based on revision #{draft.baseRevision} but #{draft.activeRevision} is
+                  active. Publishing is blocked to prevent overwriting live changes.
                 </span>
               </div>
               <Button variant="secondary" size="xs" loading={resetting} onClick={handleResetDraft}>
@@ -576,7 +616,12 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
                       className="h-full"
                     />
                   ) : fileError && !fileReady ? (
-                    <EmptyState icon={AlertTriangle} title="Failed to load file" description={fileError} className="h-full" />
+                    <EmptyState
+                      icon={AlertTriangle}
+                      title="Failed to load file"
+                      description={fileError}
+                      className="h-full"
+                    />
                   ) : fileReady && currentFile.kind === "site" ? (
                     <SiteEditor
                       key={currentFile.path}
@@ -607,7 +652,12 @@ function Workspace({ username, onSignedOut }: { username: string; onSignedOut: (
             {nav === "global" && (
               <main className="min-w-0 flex-1">
                 {fileError && !fileReady ? (
-                  <EmptyState icon={AlertTriangle} title="Failed to load Caddyfile" description={fileError} className="h-full" />
+                  <EmptyState
+                    icon={AlertTriangle}
+                    title="Failed to load Caddyfile"
+                    description={fileError}
+                    className="h-full"
+                  />
                 ) : fileReady && currentFile.kind === "main" ? (
                   <GlobalEditor
                     file={currentFile}

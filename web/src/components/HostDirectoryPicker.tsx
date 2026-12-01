@@ -1,15 +1,15 @@
-import { useState } from "react"
 import { ArrowUp, Check, ChevronRight, Folder, FolderOpen, HardDrive, X } from "lucide-react"
-import { api } from "@/lib/api"
-import type { HostDirectory, HostDirectoryListing } from "@/lib/types"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Badge, Callout, ProgressBar, Skeleton } from "@/components/ui/primitives"
+import { api } from "@/lib/api"
+import type { HostDirectory, HostDirectoryListing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 type SelectedDirectory = HostDirectory & { managed: boolean }
 
 function displayPath(directory: HostDirectory) {
-  return directory.path === "." ? directory.root : directory.root + "/" + directory.path
+  return directory.path === "." ? directory.root : `${directory.root}/${directory.path}`
 }
 
 export function HostDirectoryPicker({
@@ -43,22 +43,16 @@ export function HostDirectoryPicker({
       <div className="space-y-2 animate-fade-in">
         <div className="flex items-center gap-2 rounded-md border border-emerald-500/25 bg-emerald-500/[0.06] px-2.5 py-2">
           <FolderOpen className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-          <span className="min-w-0 flex-1 break-all font-mono text-[11px] text-zinc-100">
-            {displayPath(selected)}
-          </span>
-          {selected.managed ? (
-            <Badge variant="emerald">Mounted</Badge>
-          ) : (
-            <Badge variant="amber">New mount</Badge>
-          )}
+          <span className="min-w-0 flex-1 break-all font-mono text-[11px] text-zinc-100">{displayPath(selected)}</span>
+          {selected.managed ? <Badge variant="emerald">Mounted</Badge> : <Badge variant="amber">New mount</Badge>}
           <Button size="icon-xs" variant="ghost" onClick={() => onSelect(null)} title="Clear selection">
             <X />
           </Button>
         </div>
         {!selected.managed && (
           <Callout tone="amber">
-            Mounting this directory for the first time will recreate the Caddy container and may briefly
-            interrupt site traffic.
+            Mounting this directory for the first time will recreate the Caddy container and may briefly interrupt site
+            traffic.
           </Callout>
         )}
       </div>
@@ -80,9 +74,7 @@ export function HostDirectoryPicker({
     )
   }
 
-  const crumbs = directory
-    ? [directory.root, ...(directory.path === "." ? [] : directory.path.split("/"))]
-    : []
+  const crumbs = directory ? [directory.root, ...(directory.path === "." ? [] : directory.path.split("/"))] : []
 
   const items = directory
     ? listing.names.map((name) => ({
@@ -92,7 +84,7 @@ export function HostDirectoryPicker({
         onOpen: () =>
           browse({
             ...directory,
-            path: directory.path === "." ? name : directory.path + "/" + name,
+            path: directory.path === "." ? name : `${directory.path}/${name}`,
           }),
       }))
     : listing.roots.map((root) => ({
@@ -184,9 +176,7 @@ export function HostDirectoryPicker({
               )}
               <span className="min-w-0 flex-1 truncate">{it.label}</span>
               {it.managed !== undefined && (
-                <Badge variant={it.managed ? "emerald" : "zinc"}>
-                  {it.managed ? "mounted" : "unmounted"}
-                </Badge>
+                <Badge variant={it.managed ? "emerald" : "zinc"}>{it.managed ? "mounted" : "unmounted"}</Badge>
               )}
               <ChevronRight className="h-3 w-3 shrink-0 text-zinc-600" />
             </button>

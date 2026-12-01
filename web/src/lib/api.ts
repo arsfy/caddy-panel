@@ -47,7 +47,7 @@ const inflightListeners = new Set<() => void>()
 
 function setInflight(delta: number) {
   inflight = Math.max(0, inflight + delta)
-  inflightListeners.forEach((fn) => fn())
+  for (const fn of inflightListeners) fn()
 }
 
 export function subscribeInflight(fn: () => void) {
@@ -61,11 +61,7 @@ export function getInflight() {
   return inflight
 }
 
-async function request<T>(
-  path: string,
-  init: RequestInit = {},
-  opts: { silent?: boolean } = {}
-): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, opts: { silent?: boolean } = {}): Promise<T> {
   if (opts.silent) return doRequest<T>(path, init)
   setInflight(1)
   try {
@@ -107,8 +103,7 @@ async function doRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  me: () =>
-    request<{ authenticated: boolean; username?: string; csrfToken?: string }>("/auth/me"),
+  me: () => request<{ authenticated: boolean; username?: string; csrfToken?: string }>("/auth/me"),
 
   login: (username: string, password: string) =>
     request<{ authenticated: boolean; username: string; csrfToken: string }>("/auth/login", {
@@ -116,14 +111,11 @@ export const api = {
       body: JSON.stringify({ username, password }),
     }),
 
-  logout: () =>
-    request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
+  logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
 
-  getDraft: () =>
-    request<DraftOverview>("/draft"),
+  getDraft: () => request<DraftOverview>("/draft"),
 
-  getDraftFile: (path: string) =>
-    request<FileDetailResponse>(`/draft/file?path=${encodeURIComponent(path)}`),
+  getDraftFile: (path: string) => request<FileDetailResponse>(`/draft/file?path=${encodeURIComponent(path)}`),
 
   previewPatch: (payload: {
     path: string
@@ -179,30 +171,22 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  resetDraft: () =>
-    request<DraftOverview>("/draft/reset", { method: "POST" }),
+  resetDraft: () => request<DraftOverview>("/draft/reset", { method: "POST" }),
 
   hostDirectories: (directory?: HostDirectory) => {
     const query = new URLSearchParams(directory && { root: directory.root, path: directory.path })
     return request<HostDirectoryListing>(`/host-directories?${query}`)
   },
 
-  validateDraft: () =>
-    request<ValidationReport>("/draft/validate", { method: "POST" }),
+  validateDraft: () => request<ValidationReport>("/draft/validate", { method: "POST" }),
 
-  publish: (payload: {
-    baseRevision: number
-    draftVersion: number
-    comment: string
-    confirmRestart?: boolean
-  }) =>
+  publish: (payload: { baseRevision: number; draftVersion: number; comment: string; confirmRestart?: boolean }) =>
     request<RevisionItem>("/publish", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
-  listRevisions: () =>
-    request<{ revisions: RevisionItem[] }>("/revisions"),
+  listRevisions: () => request<{ revisions: RevisionItem[] }>("/revisions"),
 
   getRevision: (rev: number) =>
     request<{
@@ -221,21 +205,15 @@ export const api = {
     }),
 
   searchPlugins: (q: string, refresh = false) =>
-    request<PluginSearchResult>(
-      `/plugins/packages?q=${encodeURIComponent(q)}${refresh ? "&refresh=true" : ""}`
-    ),
+    request<PluginSearchResult>(`/plugins/packages?q=${encodeURIComponent(q)}${refresh ? "&refresh=true" : ""}`),
 
-  startBuild: (payload: {
-    caddyVersion: string
-    plugins: { packagePath: string; version?: string }[]
-  }) =>
+  startBuild: (payload: { caddyVersion: string; plugins: { packagePath: string; version?: string }[] }) =>
     request<AsyncTaskItem>("/plugins/builds", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
-  listBinaries: () =>
-    request<{ binaries: CaddyBinaryItem[] }>("/binaries"),
+  listBinaries: () => request<{ binaries: CaddyBinaryItem[] }>("/binaries"),
 
   validateBinary: (binaryId: string) =>
     request<{
@@ -253,15 +231,12 @@ export const api = {
       body: JSON.stringify({ confirm }),
     }),
 
-  listTasks: () =>
-    request<{ tasks: AsyncTaskItem[] }>("/tasks"),
+  listTasks: () => request<{ tasks: AsyncTaskItem[] }>("/tasks"),
 
   getTask: (taskId: string, silent = false) =>
     request<AsyncTaskItem>(`/tasks/${encodeURIComponent(taskId)}`, {}, { silent }),
 
-  runtimeStatus: (silent = false) =>
-    request<RuntimeStatus>("/runtime/status", {}, { silent }),
+  runtimeStatus: (silent = false) => request<RuntimeStatus>("/runtime/status", {}, { silent }),
 
-  listAuditLogs: () =>
-    request<{ logs: AuditLogItem[] }>("/audit-logs"),
+  listAuditLogs: () => request<{ logs: AuditLogItem[] }>("/audit-logs"),
 }

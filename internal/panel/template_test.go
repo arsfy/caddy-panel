@@ -18,8 +18,8 @@ func TestBuildNewSiteTemplateProxyRoundTrip(t *testing.T) {
 		},
 		FlushInterval:    "-1",
 		StreamCloseDelay: " 5m ",
-		Transport:     &caddyfile.ProxyTransportView{ID: "stale", TLSServerName: "backend.internal", TLSInsecureSkipVerify: true},
-		ExtraRaw:      []caddyfile.RawChildView{{Text: "evil }"}},
+		Transport:        &caddyfile.ProxyTransportView{ID: "stale", TLSServerName: "backend.internal", TLSInsecureSkipVerify: true},
+		ExtraRaw:         []caddyfile.RawChildView{{Text: "evil }"}},
 	}
 	src := buildNewSiteTemplate("app.example.com", []string{"app.example.com"}, "proxy", "", "", "", proxy)
 

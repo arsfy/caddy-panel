@@ -1,5 +1,5 @@
-import * as React from "react"
 import { FileCode2, GitCompare, Loader2, RotateCcw, Save, Sliders } from "lucide-react"
+import type * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Kbd, Segmented } from "@/components/ui/primitives"
 import { cn, modKey } from "@/lib/utils"
@@ -94,7 +94,9 @@ export function UnsavedBar({
           </Button>
           <Button size="sm" loading={saving} onClick={onSave}>
             <Save /> {saving ? "Saving..." : "Save to Draft"}
-            {!saving && <Kbd className="ml-0.5 border-emerald-700/50 bg-emerald-600/40 text-emerald-950">{modKey}S</Kbd>}
+            {!saving && (
+              <Kbd className="ml-0.5 border-emerald-700/50 bg-emerald-600/40 text-emerald-950">{modKey}S</Kbd>
+            )}
           </Button>
         </div>
       </div>
@@ -102,15 +104,7 @@ export function UnsavedBar({
   )
 }
 
-export function SaveButton({
-  saving,
-  dirty,
-  onClick,
-}: {
-  saving: boolean
-  dirty: boolean
-  onClick: () => void
-}) {
+export function SaveButton({ saving, dirty, onClick }: { saving: boolean; dirty: boolean; onClick: () => void }) {
   return (
     <Button
       type="button"
@@ -147,7 +141,11 @@ export function SettingRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-zinc-200">
             {title}
-            {code && <code className="whitespace-nowrap rounded bg-zinc-900 px-1 py-px text-[10px] font-normal text-zinc-500">{code}</code>}
+            {code && (
+              <code className="whitespace-nowrap rounded bg-zinc-900 px-1 py-px text-[10px] font-normal text-zinc-500">
+                {code}
+              </code>
+            )}
           </div>
           {description && <p className="mt-0.5 text-[10.5px] leading-4 text-zinc-500">{description}</p>}
         </div>

@@ -1,24 +1,15 @@
+import { AlertTriangle, Braces, FileText, Network, Plus, ScrollText, Settings2, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
-import {
-  AlertTriangle,
-  Braces,
-  FileText,
-  Network,
-  Plus,
-  ScrollText,
-  Settings2,
-  Trash2,
-} from "lucide-react"
-import { api } from "@/lib/api"
-import { useHotkey } from "@/lib/hooks"
-import type { FileDetailResponse, FileDiff, GlobalFileView, GlobalLogView } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { CodeEditor } from "@/components/ui/code-editor"
 import { Field, Input, Select, WordsInput } from "@/components/ui/input"
 import { Badge, Callout, EmptyState, Panel, ProgressBar, Switch } from "@/components/ui/primitives"
+import { api } from "@/lib/api"
+import { useHotkey } from "@/lib/hooks"
+import type { FileDetailResponse, FileDiff, GlobalFileView, GlobalLogView } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { FileDiffList } from "./DiffView"
-import { EditorToolbar, SaveButton, SettingRow, UnsavedBar, type EditorMode } from "./EditorChrome"
+import { type EditorMode, EditorToolbar, SaveButton, SettingRow, UnsavedBar } from "./EditorChrome"
 
 const SECTIONS = [
   { id: "g-general", label: "General", icon: Settings2 },
@@ -57,10 +48,10 @@ export function GlobalEditor({
     setDirtyMode("none")
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset local edits only when a different file/version is loaded
   useEffect(() => {
     resetFromFile()
     if (!file.globalView && file.parseError) setMode("raw")
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.path, file.raw, file.draftVersion])
 
   const dirty = dirtyMode !== "none"
@@ -201,7 +192,11 @@ export function GlobalEditor({
               <div id="g-general" className="scroll-mt-4">
                 <Panel icon={Settings2} title="General" flush>
                   <div className="divide-y divide-zinc-800/70">
-                    <SettingRow title="ACME contact email" code="email" description="Used for certificate registration and expiry notices">
+                    <SettingRow
+                      title="ACME contact email"
+                      code="email"
+                      description="Used for certificate registration and expiry notices"
+                    >
                       <Input
                         className="max-w-md font-mono"
                         placeholder="admin@example.com"
@@ -275,7 +270,9 @@ export function GlobalEditor({
                           <label className="flex h-7 items-center gap-2 self-end text-[11.5px] text-zinc-300 cursor-pointer">
                             <Switch
                               checked={Boolean(gv.servers.useCloudflare)}
-                              onCheckedChange={(useCloudflare) => updateGv({ servers: { ...gv.servers, useCloudflare } })}
+                              onCheckedChange={(useCloudflare) =>
+                                updateGv({ servers: { ...gv.servers, useCloudflare } })
+                              }
                             />
                             Include Cloudflare ranges
                           </label>
@@ -286,22 +283,23 @@ export function GlobalEditor({
                               className="font-mono"
                               placeholder="private_ranges 127.0.0.1/8"
                               value={gv.servers.staticRanges}
-                              onChange={(words) =>
-                                updateGv({ servers: { ...gv.servers, staticRanges: words } })
-                              }
+                              onChange={(words) => updateGv({ servers: { ...gv.servers, staticRanges: words } })}
                             />
                           </Field>
                         )}
                       </div>
 
-                      <Field label="Client IP header priority" code="client_ip_headers" hint="Space-separated, highest priority first" className="md:col-span-2">
+                      <Field
+                        label="Client IP header priority"
+                        code="client_ip_headers"
+                        hint="Space-separated, highest priority first"
+                        className="md:col-span-2"
+                      >
                         <WordsInput
                           className="font-mono"
                           placeholder="CF-Connecting-IP X-Forwarded-For"
                           value={gv.servers.clientIpHeaders}
-                          onChange={(words) =>
-                            updateGv({ servers: { ...gv.servers, clientIpHeaders: words } })
-                          }
+                          onChange={(words) => updateGv({ servers: { ...gv.servers, clientIpHeaders: words } })}
                         />
                       </Field>
                     </div>
@@ -328,7 +326,12 @@ export function GlobalEditor({
                         updateGv({
                           logs: [
                             ...(gv.logs || []),
-                            { name: "custom_log", outputFile: "/var/log/caddy/custom.log", rollSize: "100MiB", rollKeep: "10" },
+                            {
+                              name: "custom_log",
+                              outputFile: "/var/log/caddy/custom.log",
+                              rollSize: "100MiB",
+                              rollKeep: "10",
+                            },
                           ],
                         })
                       }
@@ -358,22 +361,51 @@ export function GlobalEditor({
                           {(gv.logs || []).map((lg, idx) => (
                             <tr key={lg.id || idx} className="align-middle transition-colors hover:bg-zinc-900/30">
                               <td className="w-[150px] px-1.5 py-1 pl-3">
-                                <Input className="font-mono text-emerald-300" value={lg.name} onChange={(e) => updateLog(idx, { name: e.target.value })} />
+                                <Input
+                                  className="font-mono text-emerald-300"
+                                  value={lg.name}
+                                  onChange={(e) => updateLog(idx, { name: e.target.value })}
+                                />
                               </td>
                               <td className="px-1.5 py-1">
-                                <Input className="font-mono" placeholder="(no file output)" value={lg.outputFile || ""} onChange={(e) => updateLog(idx, { outputFile: e.target.value })} />
+                                <Input
+                                  className="font-mono"
+                                  placeholder="(no file output)"
+                                  value={lg.outputFile || ""}
+                                  onChange={(e) => updateLog(idx, { outputFile: e.target.value })}
+                                />
                               </td>
                               <td className="px-1.5 py-1">
-                                <Input className="font-mono" placeholder="100MiB" value={lg.rollSize || ""} onChange={(e) => updateLog(idx, { rollSize: e.target.value })} />
+                                <Input
+                                  className="font-mono"
+                                  placeholder="100MiB"
+                                  value={lg.rollSize || ""}
+                                  onChange={(e) => updateLog(idx, { rollSize: e.target.value })}
+                                />
                               </td>
                               <td className="px-1.5 py-1">
-                                <Input className="font-mono" placeholder="10" value={lg.rollKeep || ""} onChange={(e) => updateLog(idx, { rollKeep: e.target.value })} />
+                                <Input
+                                  className="font-mono"
+                                  placeholder="10"
+                                  value={lg.rollKeep || ""}
+                                  onChange={(e) => updateLog(idx, { rollKeep: e.target.value })}
+                                />
                               </td>
                               <td className="px-1.5 py-1">
-                                <WordsInput className="font-mono" placeholder="http.log.error" value={lg.include} onChange={(words) => updateLog(idx, { include: words })} />
+                                <WordsInput
+                                  className="font-mono"
+                                  placeholder="http.log.error"
+                                  value={lg.include}
+                                  onChange={(words) => updateLog(idx, { include: words })}
+                                />
                               </td>
                               <td className="px-1.5 py-1">
-                                <WordsInput className="font-mono" placeholder="http.log.access" value={lg.exclude} onChange={(words) => updateLog(idx, { exclude: words })} />
+                                <WordsInput
+                                  className="font-mono"
+                                  placeholder="http.log.access"
+                                  value={lg.exclude}
+                                  onChange={(words) => updateLog(idx, { exclude: words })}
+                                />
                               </td>
                               <td className="px-1 py-1">
                                 <Button

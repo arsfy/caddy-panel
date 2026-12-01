@@ -1,4 +1,3 @@
-import { useState } from "react"
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
 import {
   ArrowDown,
@@ -13,6 +12,7 @@ import {
   FolderTree,
   Heading,
   Layers,
+  type LucideIcon,
   MessageSquare,
   Network,
   PackageOpen,
@@ -20,31 +20,91 @@ import {
   Redo2,
   Route,
   Trash2,
-  type LucideIcon,
 } from "lucide-react"
-import type { RouteEntryView } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, Input, Select, Textarea, WordsInput } from "@/components/ui/input"
-import { HeaderOpsEditor, ProxyRulesEditor } from "./ProxyEditor"
 import { Switch } from "@/components/ui/primitives"
+import type { NamedMatcherView, RouteEntryView } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { defaultProxy, HeaderOpsEditor, ProxyRulesEditor } from "./ProxyEditor"
 
 type Kind = RouteEntryView["kind"]
 
 const KIND_META: Record<Kind, { label: string; desc: string; icon: LucideIcon; tone: string }> = {
-  handle: { label: "handle", desc: "Keeps path prefix", icon: Route, tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25" },
-  handle_path: { label: "handle_path", desc: "Strips matched prefix", icon: FolderTree, tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25" },
-  matcher: { label: "@matcher", desc: "Named request matcher", icon: AtSign, tone: "text-violet-300 bg-violet-500/10 border-violet-500/25" },
-  reverse_proxy: { label: "reverse_proxy", desc: "Proxy to upstreams, Host & header rules", icon: Network, tone: "text-sky-300 bg-sky-500/10 border-sky-500/25" },
-  import: { label: "import", desc: "Import a shared snippet", icon: PackageOpen, tone: "text-amber-300 bg-amber-500/10 border-amber-500/25" },
-  file_server: { label: "file_server", desc: "Serve static files", icon: FileText, tone: "text-sky-300 bg-sky-500/10 border-sky-500/25" },
-  try_files: { label: "try_files", desc: "Fallback paths (SPA)", icon: Layers, tone: "text-sky-300 bg-sky-500/10 border-sky-500/25" },
-  rewrite: { label: "rewrite", desc: "Internal URI rewrite", icon: ArrowRightLeft, tone: "text-zinc-300 bg-zinc-800 border-zinc-700" },
+  handle: {
+    label: "handle",
+    desc: "Keeps path prefix",
+    icon: Route,
+    tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25",
+  },
+  handle_path: {
+    label: "handle_path",
+    desc: "Strips matched prefix",
+    icon: FolderTree,
+    tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25",
+  },
+  matcher: {
+    label: "@matcher",
+    desc: "Named request matcher",
+    icon: AtSign,
+    tone: "text-violet-300 bg-violet-500/10 border-violet-500/25",
+  },
+  reverse_proxy: {
+    label: "reverse_proxy",
+    desc: "Proxy to upstreams",
+    icon: Network,
+    tone: "text-sky-300 bg-sky-500/10 border-sky-500/25",
+  },
+  import: {
+    label: "import",
+    desc: "Import a shared snippet",
+    icon: PackageOpen,
+    tone: "text-amber-300 bg-amber-500/10 border-amber-500/25",
+  },
+  file_server: {
+    label: "file_server",
+    desc: "Serve static files",
+    icon: FileText,
+    tone: "text-sky-300 bg-sky-500/10 border-sky-500/25",
+  },
+  try_files: {
+    label: "try_files",
+    desc: "Fallback paths (SPA)",
+    icon: Layers,
+    tone: "text-sky-300 bg-sky-500/10 border-sky-500/25",
+  },
+  rewrite: {
+    label: "rewrite",
+    desc: "Internal URI rewrite",
+    icon: ArrowRightLeft,
+    tone: "text-zinc-300 bg-zinc-800 border-zinc-700",
+  },
   redir: { label: "redir", desc: "HTTP redirect", icon: Redo2, tone: "text-zinc-300 bg-zinc-800 border-zinc-700" },
-  header: { label: "header", desc: "Response header rules", icon: Heading, tone: "text-zinc-300 bg-zinc-800 border-zinc-700" },
-  respond: { label: "respond", desc: "Inline static response", icon: MessageSquare, tone: "text-zinc-300 bg-zinc-800 border-zinc-700" },
-  metrics: { label: "metrics", desc: "Prometheus metrics endpoint", icon: BarChart3, tone: "text-zinc-300 bg-zinc-800 border-zinc-700" },
-  raw: { label: "raw", desc: "Custom / plugin directive", icon: Code2, tone: "text-zinc-400 bg-zinc-900 border-zinc-700 border-dashed" },
+  header: {
+    label: "header",
+    desc: "Response header rules",
+    icon: Heading,
+    tone: "text-zinc-300 bg-zinc-800 border-zinc-700",
+  },
+  respond: {
+    label: "respond",
+    desc: "Inline static response",
+    icon: MessageSquare,
+    tone: "text-zinc-300 bg-zinc-800 border-zinc-700",
+  },
+  metrics: {
+    label: "metrics",
+    desc: "Prometheus metrics endpoint",
+    icon: BarChart3,
+    tone: "text-zinc-300 bg-zinc-800 border-zinc-700",
+  },
+  raw: {
+    label: "raw",
+    desc: "Custom / plugin directive",
+    icon: Code2,
+    tone: "text-zinc-400 bg-zinc-900 border-zinc-700 border-dashed",
+  },
 }
 
 const KIND_GROUPS: { label: string; kinds: Kind[] }[] = [
@@ -59,20 +119,20 @@ function createDefaultEntry(kind: Kind): RouteEntryView {
       return {
         kind: "handle",
         matcher: "/api/*",
-        children: [{ kind: "reverse_proxy", proxy: { upstreams: ["127.0.0.1:8080"] } }],
+        children: [{ kind: "reverse_proxy", proxy: defaultProxy() }],
       }
     case "handle_path":
       return {
         kind: "handle_path",
         matcher: "/sub/*",
-        children: [{ kind: "reverse_proxy", proxy: { upstreams: ["127.0.0.1:8080"] } }],
+        children: [{ kind: "reverse_proxy", proxy: defaultProxy() }],
       }
     case "matcher":
       return { kind: "matcher", matcherDef: { name: "@custom", type: "path", args: ["/v1/*"] } }
     case "reverse_proxy":
       return {
         kind: "reverse_proxy",
-        proxy: { upstreams: ["127.0.0.1:8080"] },
+        proxy: defaultProxy(),
       }
     case "import":
       return { kind: "import", importName: "fs", importArgs: [] }
@@ -102,7 +162,12 @@ function AddEntryMenu({ onAdd, compact }: { onAdd: (k: Kind) => void; compact?: 
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <Button type="button" variant={compact ? "ghost" : "outline"} size="xs" className={cn(compact && "text-zinc-500")}>
+        <Button
+          type="button"
+          variant={compact ? "ghost" : "outline"}
+          size="xs"
+          className={cn(compact && "text-zinc-500")}
+        >
           <Plus /> {compact ? "Add child" : "Add route / directive"}
         </Button>
       </DropdownMenu.Trigger>
@@ -202,21 +267,21 @@ function summarizeEntry(e: RouteEntryView): string {
     case "matcher":
       return `${e.matcherDef?.name || "@matcher"} ${e.matcherDef?.type || ""} ${(e.matcherDef?.args || []).join(" ")}`
     case "reverse_proxy":
-      return `${e.matcher ? e.matcher + " → " : ""}${(e.proxy?.upstreams || []).join(", ")}`
+      return `${e.matcher ? `${e.matcher} → ` : ""}${(e.proxy?.upstreams || []).join(", ")}`
     case "import":
       return `${e.importName || ""} ${(e.importArgs || []).join(" ")}`.trim()
     case "redir":
-      return `${e.matcher ? e.matcher + " → " : ""}${e.redirTo || ""} ${e.redirCode || ""}`.trim()
+      return `${e.matcher ? `${e.matcher} → ` : ""}${e.redirTo || ""} ${e.redirCode || ""}`.trim()
     case "rewrite":
       return `${e.matcher || "*"} → ${e.rewriteTo || ""}`
     case "try_files":
       return (e.tryFiles || []).join(" ")
     case "header":
-      return `${e.matcher ? e.matcher + " " : ""}${(e.header?.ops || []).map((o) => (o.op === "delete" ? "-" : o.op === "add" ? "+" : "") + o.field).join(", ")}`
+      return `${e.matcher ? `${e.matcher} ` : ""}${(e.header?.ops || []).map((o) => (o.op === "delete" ? "-" : o.op === "add" ? "+" : "") + o.field).join(", ")}`
     case "file_server":
       return `${e.fileServer?.index?.length ? `index ${e.fileServer.index.join(" ")}` : "default"}${e.fileServer?.browse ? " · browse" : ""}`
     case "respond":
-      return `${e.matcher ? e.matcher + " " : ""}${e.respond?.status || ""} ${e.respond?.body || ""}`.trim()
+      return `${e.matcher ? `${e.matcher} ` : ""}${e.respond?.status || ""} ${e.respond?.body || ""}`.trim()
     case "metrics":
       return e.matcher || "/metrics"
     default:
@@ -247,6 +312,9 @@ function RouteNodeItem({
   const [expanded, setExpanded] = useState(isBlock ? depth < 2 : false)
   const meta = KIND_META[entry.kind] || KIND_META.raw
   const Icon = meta.icon
+  const patchMatcherDef = (patch: Partial<NamedMatcherView>) => {
+    if (entry.matcherDef) onChange({ ...entry, matcherDef: { ...entry.matcherDef, ...patch } })
+  }
 
   return (
     <div
@@ -291,13 +359,34 @@ function RouteNodeItem({
         </button>
 
         <div className="flex shrink-0 items-center gap-0.5 opacity-40 transition-opacity group-hover/node:opacity-100 focus-within:opacity-100">
-          <Button type="button" variant="ghost" size="icon-xs" disabled={index === 0} onClick={onMoveUp} title="Move up">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            disabled={index === 0}
+            onClick={onMoveUp}
+            title="Move up"
+          >
             <ArrowUp />
           </Button>
-          <Button type="button" variant="ghost" size="icon-xs" disabled={index === total - 1} onClick={onMoveDown} title="Move down">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            disabled={index === total - 1}
+            onClick={onMoveDown}
+            title="Move down"
+          >
             <ArrowDown />
           </Button>
-          <Button type="button" variant="ghost" size="icon-xs" onClick={onDelete} className="hover:bg-red-500/10 hover:text-red-400" title="Delete">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={onDelete}
+            className="hover:bg-red-500/10 hover:text-red-400"
+            title="Delete"
+          >
             <Trash2 />
           </Button>
         </div>
@@ -346,14 +435,11 @@ function RouteNodeItem({
                 <Input
                   className="font-mono"
                   value={entry.matcherDef.name}
-                  onChange={(e) => onChange({ ...entry, matcherDef: { ...entry.matcherDef!, name: e.target.value } })}
+                  onChange={(e) => patchMatcherDef({ name: e.target.value })}
                 />
               </Field>
               <Field label="Type">
-                <Select
-                  value={entry.matcherDef.type}
-                  onChange={(e) => onChange({ ...entry, matcherDef: { ...entry.matcherDef!, type: e.target.value } })}
-                >
+                <Select value={entry.matcherDef.type} onChange={(e) => patchMatcherDef({ type: e.target.value })}>
                   <option value="path">path — path patterns</option>
                   <option value="path_regexp">path_regexp — regex</option>
                   <option value="method">method — HTTP methods</option>
@@ -368,7 +454,7 @@ function RouteNodeItem({
                   <Textarea
                     className="font-mono"
                     value={entry.matcherDef.rawBlock || ""}
-                    onChange={(e) => onChange({ ...entry, matcherDef: { ...entry.matcherDef!, rawBlock: e.target.value } })}
+                    onChange={(e) => patchMatcherDef({ rawBlock: e.target.value })}
                   />
                 </Field>
               ) : (
@@ -377,7 +463,7 @@ function RouteNodeItem({
                     className="font-mono"
                     placeholder="/api/downloads /api/get"
                     value={entry.matcherDef.args}
-                    onChange={(words) => onChange({ ...entry, matcherDef: { ...entry.matcherDef!, args: words } })}
+                    onChange={(words) => patchMatcherDef({ args: words })}
                   />
                 </Field>
               )}
@@ -448,10 +534,18 @@ function RouteNodeItem({
           {entry.kind === "rewrite" && (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <Field label="Matcher">
-                <Input className="font-mono" value={entry.matcher || "*"} onChange={(e) => onChange({ ...entry, matcher: e.target.value })} />
+                <Input
+                  className="font-mono"
+                  value={entry.matcher || "*"}
+                  onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
+                />
               </Field>
               <Field label="Rewrite to">
-                <Input className="font-mono" value={entry.rewriteTo || ""} onChange={(e) => onChange({ ...entry, rewriteTo: e.target.value })} />
+                <Input
+                  className="font-mono"
+                  value={entry.rewriteTo || ""}
+                  onChange={(e) => onChange({ ...entry, rewriteTo: e.target.value })}
+                />
               </Field>
             </div>
           )}
@@ -459,13 +553,28 @@ function RouteNodeItem({
           {entry.kind === "redir" && (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_2fr_140px]">
               <Field label="Matcher" hint="Optional">
-                <Input className="font-mono" placeholder="(all)" value={entry.matcher || ""} onChange={(e) => onChange({ ...entry, matcher: e.target.value })} />
+                <Input
+                  className="font-mono"
+                  placeholder="(all)"
+                  value={entry.matcher || ""}
+                  onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
+                />
               </Field>
               <Field label="Target URL">
-                <Input className="font-mono" placeholder="https://board.noy.asia" value={entry.redirTo || ""} onChange={(e) => onChange({ ...entry, redirTo: e.target.value })} />
+                <Input
+                  className="font-mono"
+                  placeholder="https://board.noy.asia"
+                  value={entry.redirTo || ""}
+                  onChange={(e) => onChange({ ...entry, redirTo: e.target.value })}
+                />
               </Field>
               <Field label="Status">
-                <Input className="font-mono" placeholder="302 / 301 / permanent" value={entry.redirCode || ""} onChange={(e) => onChange({ ...entry, redirCode: e.target.value })} />
+                <Input
+                  className="font-mono"
+                  placeholder="302 / 301 / permanent"
+                  value={entry.redirCode || ""}
+                  onChange={(e) => onChange({ ...entry, redirCode: e.target.value })}
+                />
               </Field>
             </div>
           )}
@@ -473,7 +582,12 @@ function RouteNodeItem({
           {entry.kind === "header" && (
             <div className="space-y-2.5">
               <Field label="Matcher" hint="Optional, e.g. @mp4_get" className="sm:max-w-xs">
-                <Input className="font-mono" placeholder="(all)" value={entry.matcher || ""} onChange={(e) => onChange({ ...entry, matcher: e.target.value })} />
+                <Input
+                  className="font-mono"
+                  placeholder="(all)"
+                  value={entry.matcher || ""}
+                  onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
+                />
               </Field>
               <HeaderOpsEditor
                 label="Response header rules"
@@ -492,7 +606,12 @@ function RouteNodeItem({
           {entry.kind === "respond" && (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_2fr_120px]">
               <Field label="Matcher" hint="Optional">
-                <Input className="font-mono" placeholder="@metrics_denied" value={entry.matcher || ""} onChange={(e) => onChange({ ...entry, matcher: e.target.value })} />
+                <Input
+                  className="font-mono"
+                  placeholder="@metrics_denied"
+                  value={entry.matcher || ""}
+                  onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
+                />
               </Field>
               <Field label="Body" hint="Optional">
                 <Input
@@ -515,7 +634,12 @@ function RouteNodeItem({
 
           {entry.kind === "metrics" && (
             <Field label="Path matcher" hint="Optional; leave blank inside handle /metrics*" className="sm:max-w-sm">
-              <Input className="font-mono" placeholder="/metrics" value={entry.matcher || ""} onChange={(e) => onChange({ ...entry, matcher: e.target.value })} />
+              <Input
+                className="font-mono"
+                placeholder="/metrics"
+                value={entry.matcher || ""}
+                onChange={(e) => onChange({ ...entry, matcher: e.target.value })}
+              />
             </Field>
           )}
 

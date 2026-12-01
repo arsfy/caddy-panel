@@ -1,10 +1,10 @@
-import { useState } from "react"
 import { ArrowRight, Eye, EyeOff, KeyRound, ShieldCheck, User } from "lucide-react"
-import { api, setCSRFToken } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Callout } from "@/components/ui/primitives"
+import { api, setCSRFToken } from "@/lib/api"
+import { cn } from "@/lib/utils"
 import { LogoMark } from "./Shell"
 
 export function LoginScreen({ onAuthenticated }: { onAuthenticated: (username: string) => void }) {

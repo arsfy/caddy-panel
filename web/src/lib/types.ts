@@ -96,6 +96,8 @@ export interface ReverseProxyView {
   headersUp?: HeaderOp[]
   headersDown?: HeaderOp[]
   flushInterval?: string
+  /** Keep WebSocket / streaming connections open this long after a config reload. */
+  streamCloseDelay?: string
   transport?: ProxyTransportView
   extraRaw?: { id?: string; text: string }[]
 }

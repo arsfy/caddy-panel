@@ -1,7 +1,7 @@
-import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Loader2 } from "lucide-react"
+import * as React from "react"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
@@ -11,13 +11,11 @@ const buttonVariants = cva(
       variant: {
         default:
           "bg-emerald-500 text-zinc-950 font-semibold shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_1px_2px_rgb(0_0_0/0.4)] hover:bg-emerald-400",
-        secondary:
-          "bg-zinc-800/80 text-zinc-100 border border-zinc-700/70 hover:bg-zinc-700/80 hover:border-zinc-600",
+        secondary: "bg-zinc-800/80 text-zinc-100 border border-zinc-700/70 hover:bg-zinc-700/80 hover:border-zinc-600",
         outline:
           "border border-zinc-800 bg-zinc-900/40 text-zinc-300 hover:bg-zinc-800/70 hover:text-zinc-50 hover:border-zinc-700",
         ghost: "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100",
-        destructive:
-          "bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 hover:text-red-300",
+        destructive: "bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 hover:text-red-300",
         danger: "bg-red-500 text-white font-semibold hover:bg-red-400",
         link: "h-auto px-0 text-emerald-400 hover:text-emerald-300 hover:underline underline-offset-2",
       },

@@ -1,17 +1,9 @@
-import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import * as SwitchPrimitive from "@radix-ui/react-switch"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Info,
-  Loader2,
-  X,
-  XCircle,
-  type LucideIcon,
-} from "lucide-react"
+import { AlertTriangle, CheckCircle2, Info, Loader2, type LucideIcon, X, XCircle } from "lucide-react"
+import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "./button"
 
@@ -77,12 +69,7 @@ export function StatusDot({
   }[tone]
   return (
     <span
-      className={cn(
-        "inline-block h-1.5 w-1.5 shrink-0 rounded-full",
-        color,
-        pulse && "animate-pulse-dot",
-        className
-      )}
+      className={cn("inline-block h-1.5 w-1.5 shrink-0 rounded-full", color, pulse && "animate-pulse-dot", className)}
     />
   )
 }
@@ -162,19 +149,11 @@ export function DialogHeader({
   }[tone]
   return (
     <div
-      className={cn(
-        "flex shrink-0 items-start gap-3 border-b border-zinc-800/80 px-4 py-3 pr-10",
-        className
-      )}
+      className={cn("flex shrink-0 items-start gap-3 border-b border-zinc-800/80 px-4 py-3 pr-10", className)}
       {...props}
     >
       {Icon && (
-        <span
-          className={cn(
-            "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border",
-            toneCls
-          )}
-        >
+        <span className={cn("mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border", toneCls)}>
           <Icon className="h-3.5 w-3.5" />
         </span>
       )}
@@ -330,10 +309,7 @@ export function Segmented<T extends string>({
   return (
     <div
       role="tablist"
-      className={cn(
-        "inline-flex items-center rounded-md border border-zinc-800 bg-zinc-900/60 p-0.5",
-        className
-      )}
+      className={cn("inline-flex items-center rounded-md border border-zinc-800 bg-zinc-900/60 p-0.5", className)}
     >
       {options.map((o) => {
         const active = o.value === value
@@ -427,13 +403,7 @@ export function ProgressBar({ active, className }: { active: boolean; className?
 }
 
 /** Centered loading state with label. */
-export function LoadingState({
-  label = "Loading...",
-  className,
-}: {
-  label?: React.ReactNode
-  className?: string
-}) {
+export function LoadingState({ label = "Loading...", className }: { label?: React.ReactNode; className?: string }) {
   return (
     <div
       className={cn(
@@ -451,15 +421,7 @@ export function LoadingState({
 }
 
 /** Skeleton rows for lists/tables. */
-export function SkeletonRows({
-  rows = 6,
-  className,
-  dense,
-}: {
-  rows?: number
-  className?: string
-  dense?: boolean
-}) {
+export function SkeletonRows({ rows = 6, className, dense }: { rows?: number; className?: string; dense?: boolean }) {
   return (
     <div className={cn("divide-y divide-zinc-900", className)}>
       {Array.from({ length: rows }).map((_, i) => (
@@ -538,21 +500,14 @@ export function Panel({
   flush?: boolean
 }) {
   return (
-    <section
-      className={cn(
-        "overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-900/25",
-        className
-      )}
-    >
+    <section className={cn("overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-900/25", className)}>
       {(title || actions) && (
         <header className="flex min-h-9 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-900/40 px-3 py-1.5">
           <div className="flex min-w-0 items-center gap-2">
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />}
             <div className="min-w-0">
               <h3 className="truncate text-[11.5px] font-semibold text-zinc-200">{title}</h3>
-              {description && (
-                <p className="truncate text-[10.5px] text-zinc-500">{description}</p>
-              )}
+              {description && <p className="truncate text-[10.5px] text-zinc-500">{description}</p>}
             </div>
           </div>
           {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}

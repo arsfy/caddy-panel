@@ -1,8 +1,5 @@
+import { FileText, Globe, Layers, type LucideIcon, Network, Redo2, RotateCcw } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
-import { Copy, FileText, Globe, Layers, Network, Plus, Redo2, RotateCcw, type LucideIcon } from "lucide-react"
-import { api } from "@/lib/api"
-import type { DraftOverview, FileDetailResponse, HostDirectory, ReverseProxyView } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Field, Input } from "@/components/ui/input"
 import {
@@ -15,8 +12,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/primitives"
+import { api } from "@/lib/api"
+import type { DraftOverview, FileDetailResponse, HostDirectory, ReverseProxyView } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { HostDirectoryPicker } from "./HostDirectoryPicker"
-import { ProxyRulesEditor } from "./ProxyEditor"
+import { defaultProxy, ProxyRulesEditor } from "./ProxyEditor"
 
 type Mode = "proxy" | "static" | "spa" | "redirect"
 
@@ -26,8 +26,6 @@ const TEMPLATES: { id: Mode; label: string; desc: string; icon: LucideIcon; code
   { id: "spa", label: "Single-page app", desc: "Static + index.html fallback", icon: Layers, code: "try_files" },
   { id: "redirect", label: "Redirect", desc: "Send visitors elsewhere", icon: Redo2, code: "redir" },
 ]
-
-const DEFAULT_PROXY: ReverseProxyView = { upstreams: ["127.0.0.1:8080"] }
 
 const splitAddresses = (text: string) =>
   text
@@ -42,14 +40,20 @@ const splitAddresses = (text: string) =>
  *   :8080                             → port-8080
  */
 export function fileNameFromAddress(address: string): string {
-  let host = address.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split("/")[0]
+  let host = address
+    .trim()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+    .split("/")[0]
   let port = ""
   const m = host.match(/^(.*):(\d+)$/)
   if (m) {
     host = m[1]
     port = m[2]
   }
-  host = host.replace(/^\[|\]$/g, "").replace(/^\*\./, "wildcard.").replace(/^\*$/, "wildcard")
+  host = host
+    .replace(/^\[|\]$/g, "")
+    .replace(/^\*\./, "wildcard.")
+    .replace(/^\*$/, "wildcard")
   let name = host || (port ? `port-${port}` : "")
   if (host && port && port !== "80" && port !== "443") name += `-${port}`
   return name
@@ -80,7 +84,7 @@ export function NewSiteDialog({
   const [name, setName] = useState("")
   const [nameTouched, setNameTouched] = useState(false)
   const [mode, setMode] = useState<Mode>("proxy")
-  const [proxy, setProxy] = useState<ReverseProxyView>(DEFAULT_PROXY)
+  const [proxy, setProxy] = useState<ReverseProxyView>(() => defaultProxy())
   const [rootPath, setRootPath] = useState("")
   const [redirectTo, setRedirectTo] = useState("")
   const [hostDirectory, setHostDirectory] = useState<(HostDirectory & { managed: boolean }) | null>(null)
@@ -95,7 +99,7 @@ export function NewSiteDialog({
     setHostDirectory(null)
     if (!copySourcePath) {
       setMode("proxy")
-      setProxy(DEFAULT_PROXY)
+      setProxy(defaultProxy())
       setRootPath("")
       setRedirectTo("")
     }
@@ -109,7 +113,10 @@ export function NewSiteDialog({
     if (!nameTouched) setName(derivedName || initialName)
   }, [derivedName, nameTouched, initialName])
 
-  const fileName = name.trim().replace(/^sites\//, "").replace(/\.caddy$/, "")
+  const fileName = name
+    .trim()
+    .replace(/^sites\//, "")
+    .replace(/\.caddy$/, "")
   const targetPath = fileName ? `sites/${fileName}.caddy` : ""
   const nameError = !fileName
     ? ""
@@ -120,7 +127,8 @@ export function NewSiteDialog({
         : ""
 
   const proxyInvalid = !copySourcePath && mode === "proxy" && (proxy.upstreams || []).length === 0
-  const redirectInvalid = !copySourcePath && mode === "redirect" && !/^(https?:\/\/[^/\s]+|\/)\S*$/i.test(redirectTo.trim())
+  const redirectInvalid =
+    !copySourcePath && mode === "redirect" && !/^(https?:\/\/[^/\s]+|\/)\S*$/i.test(redirectTo.trim())
   const canSubmit = !!draft && !!fileName && !nameError && !proxyInvalid && !redirectInvalid && !saving
 
   const submit = async () => {
@@ -298,7 +306,9 @@ export function NewSiteDialog({
                       label="Redirect target URL"
                       hint={
                         redirectInvalid && redirectTo.trim() ? (
-                          <span className="text-red-400">Enter an absolute URL (https://…) or a path starting with /</span>
+                          <span className="text-red-400">
+                            Enter an absolute URL (https://…) or a path starting with /
+                          </span>
                         ) : (
                           "Issued as a 302 redirect; change the status later in the editor"
                         )

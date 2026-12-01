@@ -46,10 +46,7 @@ export function CodeEditor({
         className="w-12 shrink-0 select-none overflow-hidden border-r border-zinc-800/80 bg-zinc-900/40 py-2 text-right text-zinc-600 tabular"
       >
         {Array.from({ length: lineCount }).map((_, i) => (
-          <div
-            key={i}
-            className={cn("pr-2.5", i + 1 === activeLine && "text-zinc-300")}
-          >
+          <div key={i} className={cn("pr-2.5", i + 1 === activeLine && "text-zinc-300")}>
             {i + 1}
           </div>
         ))}
@@ -79,7 +76,7 @@ export function CodeEditor({
             const ta = e.currentTarget
             const start = ta.selectionStart
             const end = ta.selectionEnd
-            const next = value.slice(0, start) + "\t" + value.slice(end)
+            const next = `${value.slice(0, start)}\t${value.slice(end)}`
             onChange?.(next)
             requestAnimationFrame(() => {
               ta.selectionStart = ta.selectionEnd = start + 1
