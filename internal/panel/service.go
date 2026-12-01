@@ -27,20 +27,20 @@ import (
 )
 
 var (
-	ErrOperationLocked         = errors.New("operation locked")
-	ErrStaleDraft              = errors.New("stale draft")
-	ErrRestartConfirmRequired  = errors.New("restart confirmation required")
-	ErrValidationFailed        = errors.New("caddy validation failed")
-	ErrNotFound                = errors.New("not found")
+	ErrOperationLocked        = errors.New("operation locked")
+	ErrStaleDraft             = errors.New("stale draft")
+	ErrRestartConfirmRequired = errors.New("restart confirmation required")
+	ErrValidationFailed       = errors.New("caddy validation failed")
+	ErrNotFound               = errors.New("not found")
 )
 
 type APIError struct {
-	HTTPStatus int                    `json:"-"`
-	Code       string                 `json:"code"`
-	Message    string                 `json:"message"`
-	Lock       *lock.LockInfo         `json:"lock,omitempty"`
-	Conflict   map[string]any         `json:"conflict,omitempty"`
-	Validation *ValidationReport      `json:"validation,omitempty"`
+	HTTPStatus int                       `json:"-"`
+	Code       string                    `json:"code"`
+	Message    string                    `json:"message"`
+	Lock       *lock.LockInfo            `json:"lock,omitempty"`
+	Conflict   map[string]any            `json:"conflict,omitempty"`
+	Validation *ValidationReport         `json:"validation,omitempty"`
 	LogChanges []caddyfile.LogRollChange `json:"logRollChanges,omitempty"`
 }
 
@@ -57,14 +57,14 @@ type SnapshotFile struct {
 }
 
 type SiteSummary struct {
-	Path           string   `json:"path"`
-	Name           string   `json:"name"`
-	Disabled       bool     `json:"disabled"`
-	BlockCount     int      `json:"blockCount"`
-	Addresses      []string `json:"addresses"`
-	Modified       bool     `json:"modified"`
-	IsNew          bool     `json:"isNew"`
-	ParseError     string   `json:"parseError,omitempty"`
+	Path       string   `json:"path"`
+	Name       string   `json:"name"`
+	Disabled   bool     `json:"disabled"`
+	BlockCount int      `json:"blockCount"`
+	Addresses  []string `json:"addresses"`
+	Modified   bool     `json:"modified"`
+	IsNew      bool     `json:"isNew"`
+	ParseError string   `json:"parseError,omitempty"`
 }
 
 type DraftOverview struct {
@@ -173,17 +173,17 @@ type StartBuildRequest struct {
 }
 
 type ServiceConfig struct {
-	DB               *client.Client
-	Supervisor       *supervisor.Client
-	Builder          *builder.Client
-	Registry         *registry.Service
-	HostAgent        *hostagent.Client
-	OpLock           *lock.OperationLock
-	SeedDir          string
-	BundledBinary    string
-	ManagedBinDir    string
-	ArtifactsDir     string
-	Logger           *slog.Logger
+	DB            *client.Client
+	Supervisor    *supervisor.Client
+	Builder       *builder.Client
+	Registry      *registry.Service
+	HostAgent     *hostagent.Client
+	OpLock        *lock.OperationLock
+	SeedDir       string
+	BundledBinary string
+	ManagedBinDir string
+	ArtifactsDir  string
+	Logger        *slog.Logger
 }
 
 type Service struct {
@@ -885,14 +885,19 @@ func (s *Service) CreateOrDuplicateSite(ctx context.Context, req CreateSiteReque
 
 func buildNewSiteTemplate(logName string, addrs []string, mode, upstream, rootPath, redirTo string) string {
 	var sb strings.Builder
-	sb.WriteString(strings.Join(addrs, ", ") + " {\n")
-	sb.WriteString("\timport common " + logName + "\n\n")
+	sb.WriteString(strings.Join(addrs, ", "))
+	sb.WriteString(" {\n")
+	sb.WriteString("\timport common ")
+	sb.WriteString(logName)
+	sb.WriteString("\n\n")
 	switch mode {
 	case "static", "spa":
 		if rootPath == "" {
 			rootPath = hostagent.ManagedSiteRoot + "/" + logName
 		}
-		sb.WriteString("\troot * " + caddyfile.FormatArg(rootPath, "") + "\n")
+		sb.WriteString("\troot * ")
+		sb.WriteString(caddyfile.FormatArg(rootPath, ""))
+		sb.WriteString("\n")
 		sb.WriteString("\timport deny_sensitive\n\n")
 		sb.WriteString("\thandle {\n")
 		if mode == "spa" {
@@ -904,13 +909,17 @@ func buildNewSiteTemplate(logName string, addrs []string, mode, upstream, rootPa
 		if to == "" {
 			to = "https://example.com"
 		}
-		sb.WriteString("\tredir " + to + " 302\n")
+		sb.WriteString("\tredir ")
+		sb.WriteString(to)
+		sb.WriteString(" 302\n")
 	default: // "proxy"
 		up := upstream
 		if up == "" {
 			up = "127.0.0.1:8080"
 		}
-		sb.WriteString("\thandle {\n\t\timport bt_proxy " + up + "\n\t}\n")
+		sb.WriteString("\thandle {\n\t\timport bt_proxy ")
+		sb.WriteString(up)
+		sb.WriteString("\n\t}\n")
 	}
 	sb.WriteString("}\n")
 	return sb.String()
@@ -1080,11 +1089,11 @@ func (s *Service) Publish(ctx context.Context, req PublishRequest, actor, ip str
 			Code:       "STALE_DRAFT",
 			Message:    "Draft is based on an outdated revision or was modified by another session; please resolve conflicts before publishing",
 			Conflict: map[string]any{
-				"activeRevision":       activeRev.RevisionNumber,
-				"draftBaseRevision":    ds.BaseRevision,
-				"currentDraftVersion":  ds.DraftVersion,
-				"clientBaseRevision":   req.BaseRevision,
-				"clientDraftVersion":   req.DraftVersion,
+				"activeRevision":      activeRev.RevisionNumber,
+				"draftBaseRevision":   ds.BaseRevision,
+				"currentDraftVersion": ds.DraftVersion,
+				"clientBaseRevision":  req.BaseRevision,
+				"clientDraftVersion":  req.DraftVersion,
 			},
 		}
 	}
