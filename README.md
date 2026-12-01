@@ -114,10 +114,9 @@ When creating a static or SPA site, leave the container root blank to create a d
 ## Development
 
 ```bash
-# Generate GCORM type-safe client and initialization SQL
+# Validate schema and generate GCORM type-safe client
 gco validate --schema schema/schema.gcorm
 gco generate --schema schema/schema.gcorm
-gco migrate init-sql --schema schema/schema.gcorm --output internal/db/init.sql
 
 # Run backend tests
 go test -v ./internal/...

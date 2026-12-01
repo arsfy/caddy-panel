@@ -645,6 +645,76 @@ func parsePGArray(text string) ([]*string, error) {
 	}
 }
 
+// timeScanner scans a DateTime column into *time.Time or **time.Time. Besides
+// time.Time it accepts the text and Unix-seconds forms some drivers return,
+// e.g. modernc.org/sqlite for columns not declared DATE/DATETIME/TIMESTAMP.
+type timeScanner struct {
+	dest any
+}
+
+// Scan implements sql.Scanner.
+func (s timeScanner) Scan(src any) error {
+	if src == nil {
+		switch d := s.dest.(type) {
+		case **time.Time:
+			*d = nil
+			return nil
+		case *time.Time:
+			return fmt.Errorf("time scan: converting NULL to time.Time is unsupported")
+		}
+		return fmt.Errorf("time scan: unsupported destination %T", s.dest)
+	}
+	t, err := parseScannedTime(src)
+	if err != nil {
+		return err
+	}
+	switch d := s.dest.(type) {
+	case *time.Time:
+		*d = t
+	case **time.Time:
+		*d = &t
+	default:
+		return fmt.Errorf("time scan: unsupported destination %T", s.dest)
+	}
+	return nil
+}
+
+var scannedTimeLayouts = []string{
+	"2006-01-02 15:04:05.999999999Z07:00",
+	"2006-01-02T15:04:05.999999999Z07:00",
+	"2006-01-02 15:04:05.999999999 -0700 MST",
+	"2006-01-02 15:04:05.999999999Z07",
+	"2006-01-02T15:04:05.999999999Z07",
+	"2006-01-02 15:04:05.999999999",
+	"2006-01-02T15:04:05.999999999",
+	"2006-01-02 15:04",
+	"2006-01-02T15:04",
+	"2006-01-02",
+}
+
+func parseScannedTime(src any) (time.Time, error) {
+	var text string
+	switch x := src.(type) {
+	case time.Time:
+		return x, nil
+	case string:
+		text = x
+	case []byte:
+		text = string(x)
+	case int64:
+		return time.Unix(x, 0).UTC(), nil
+	default:
+		return time.Time{}, fmt.Errorf("time scan: unsupported source type %T", src)
+	}
+	text = strings.TrimSpace(text)
+	for _, layout := range scannedTimeLayouts {
+		if t, err := time.Parse(layout, text); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("time scan: invalid timestamp %q", text)
+}
+
 var pgTimeLayouts = []string{
 	"2006-01-02 15:04:05.999999999Z07:00",
 	"2006-01-02 15:04:05.999999999Z07",
@@ -741,7 +811,11 @@ func scanRowsToMaps(rows *sql.Rows) ([]map[string]any, error) {
 	return results, rows.Err()
 }
 
-var sqlScannerType = reflect.TypeFor[sql.Scanner]()
+var (
+	sqlScannerType = reflect.TypeFor[sql.Scanner]()
+	timeType       = reflect.TypeFor[time.Time]()
+	timePtrType    = reflect.TypeFor[*time.Time]()
+)
 
 func scanRowsToStructs[T any](rows *sql.Rows, dialect string) ([]T, error) {
 	cols, err := rows.Columns()
@@ -793,6 +867,8 @@ func scanRowsToStructs[T any](rows *sql.Rows, dialect string) ([]T, error) {
 					// database/sql.
 					if ft := field.Type(); ft.Kind() == reflect.Slice && ft.Elem().Kind() != reflect.Uint8 && !reflect.PointerTo(ft).Implements(sqlScannerType) {
 						dest[i] = listScanner{dialect: dialect, dest: dest[i]}
+					} else if ft == timeType || ft == timePtrType {
+						dest[i] = timeScanner{dest: dest[i]}
 					}
 					continue
 				}
@@ -961,7 +1037,7 @@ func encodeAdminUserValue(c *Client, field string, v any) any {
 }
 
 func scanAdminUserDest(c *Client, item *model.AdminUser) []any {
-	return []any{&item.Id, &item.Username, &item.PasswordHash, &item.SecretFingerprint, &item.CreatedAt, &item.UpdatedAt}
+	return []any{&item.Id, &item.Username, &item.PasswordHash, &item.SecretFingerprint, timeScanner{dest: &item.CreatedAt}, timeScanner{dest: &item.UpdatedAt}}
 }
 
 // fillAdminUserCUIDs adds client-generated cuid() values for cuid columns missing from sets.
@@ -1985,7 +2061,7 @@ func encodeAsyncTaskValue(c *Client, field string, v any) any {
 }
 
 func scanAsyncTaskDest(c *Client, item *model.AsyncTask) []any {
-	return []any{&item.Id, &item.TaskId, &item.TaskType, &item.Status, &item.ParamsJson, &item.ResultJson, &item.LogText, &item.ErrorMessage, &item.BinaryId, &item.StartedAt, &item.FinishedAt, &item.CreatedBy, &item.CreatedAt, &item.UpdatedAt}
+	return []any{&item.Id, &item.TaskId, &item.TaskType, &item.Status, &item.ParamsJson, &item.ResultJson, &item.LogText, &item.ErrorMessage, &item.BinaryId, timeScanner{dest: &item.StartedAt}, timeScanner{dest: &item.FinishedAt}, &item.CreatedBy, timeScanner{dest: &item.CreatedAt}, timeScanner{dest: &item.UpdatedAt}}
 }
 
 // fillAsyncTaskCUIDs adds client-generated cuid() values for cuid columns missing from sets.
@@ -3007,7 +3083,7 @@ func encodeAuditLogValue(c *Client, field string, v any) any {
 }
 
 func scanAuditLogDest(c *Client, item *model.AuditLog) []any {
-	return []any{&item.Id, &item.Action, &item.Target, &item.Status, &item.Summary, &item.DetailJson, &item.Actor, &item.IpAddress, &item.CreatedAt}
+	return []any{&item.Id, &item.Action, &item.Target, &item.Status, &item.Summary, &item.DetailJson, &item.Actor, &item.IpAddress, timeScanner{dest: &item.CreatedAt}}
 }
 
 // fillAuditLogCUIDs adds client-generated cuid() values for cuid columns missing from sets.
@@ -4030,7 +4106,7 @@ func encodeCaddyBinaryValue(c *Client, field string, v any) any {
 }
 
 func scanCaddyBinaryDest(c *Client, item *model.CaddyBinary) []any {
-	return []any{&item.Id, &item.BinaryId, &item.CaddyVersion, &item.RequestedVersion, &item.PluginsJson, &item.ModulesJson, &item.Sha256, &item.SizeBytes, &item.StoragePath, &item.Source, &item.IsActive, &item.LastValidatedRev, &item.CreatedAt}
+	return []any{&item.Id, &item.BinaryId, &item.CaddyVersion, &item.RequestedVersion, &item.PluginsJson, &item.ModulesJson, &item.Sha256, &item.SizeBytes, &item.StoragePath, &item.Source, &item.IsActive, &item.LastValidatedRev, timeScanner{dest: &item.CreatedAt}}
 }
 
 // fillCaddyBinaryCUIDs adds client-generated cuid() values for cuid columns missing from sets.
@@ -5049,7 +5125,7 @@ func encodeDraftFileValue(c *Client, field string, v any) any {
 }
 
 func scanDraftFileDest(c *Client, item *model.DraftFile) []any {
-	return []any{&item.Id, &item.Path, &item.Kind, &item.Content, &item.Disabled, &item.SortOrder, &item.CreatedAt, &item.UpdatedAt}
+	return []any{&item.Id, &item.Path, &item.Kind, &item.Content, &item.Disabled, &item.SortOrder, timeScanner{dest: &item.CreatedAt}, timeScanner{dest: &item.UpdatedAt}}
 }
 
 // fillDraftFileCUIDs adds client-generated cuid() values for cuid columns missing from sets.
@@ -6065,7 +6141,7 @@ func encodeDraftStateValue(c *Client, field string, v any) any {
 }
 
 func scanDraftStateDest(c *Client, item *model.DraftState) []any {
-	return []any{&item.Id, &item.Key, &item.BaseRevision, &item.DraftVersion, &item.UpdatedBy, &item.CreatedAt, &item.UpdatedAt}
+	return []any{&item.Id, &item.Key, &item.BaseRevision, &item.DraftVersion, &item.UpdatedBy, timeScanner{dest: &item.CreatedAt}, timeScanner{dest: &item.UpdatedAt}}
 }
 
 // fillDraftStateCUIDs adds client-generated cuid() values for cuid columns missing from sets.
@@ -7076,7 +7152,7 @@ func encodeRegistryCacheValue(c *Client, field string, v any) any {
 }
 
 func scanRegistryCacheDest(c *Client, item *model.RegistryCache) []any {
-	return []any{&item.Id, &item.CacheKey, &item.PayloadJson, &item.PackageCount, &item.Etag, &item.FetchedAt, &item.UpdatedAt}
+	return []any{&item.Id, &item.CacheKey, &item.PayloadJson, &item.PackageCount, &item.Etag, timeScanner{dest: &item.FetchedAt}, timeScanner{dest: &item.UpdatedAt}}
 }
 
 // fillRegistryCacheCUIDs adds client-generated cuid() values for cuid columns missing from sets.
@@ -8097,7 +8173,7 @@ func encodeRevisionValue(c *Client, field string, v any) any {
 }
 
 func scanRevisionDest(c *Client, item *model.Revision) []any {
-	return []any{&item.Id, &item.RevisionNumber, &item.Source, &item.Comment, &item.FilesJson, &item.AdaptedJson, &item.CaddyVersion, &item.BinarySha256, &item.Restarted, &item.IsActive, &item.RollbackFrom, &item.CreatedBy, &item.CreatedAt}
+	return []any{&item.Id, &item.RevisionNumber, &item.Source, &item.Comment, &item.FilesJson, &item.AdaptedJson, &item.CaddyVersion, &item.BinarySha256, &item.Restarted, &item.IsActive, &item.RollbackFrom, &item.CreatedBy, timeScanner{dest: &item.CreatedAt}}
 }
 
 // fillRevisionCUIDs adds client-generated cuid() values for cuid columns missing from sets.
@@ -9118,7 +9194,7 @@ func encodeSessionValue(c *Client, field string, v any) any {
 }
 
 func scanSessionDest(c *Client, item *model.Session) []any {
-	return []any{&item.Id, &item.UserId, &item.TokenHash, &item.CsrfToken, &item.IpAddress, &item.UserAgent, &item.ExpiresAt, &item.CreatedAt}
+	return []any{&item.Id, &item.UserId, &item.TokenHash, &item.CsrfToken, &item.IpAddress, &item.UserAgent, timeScanner{dest: &item.ExpiresAt}, timeScanner{dest: &item.CreatedAt}}
 }
 
 // fillSessionCUIDs adds client-generated cuid() values for cuid columns missing from sets.

@@ -27,6 +27,8 @@ model Session {
   userAgent String
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  @@index([expiresAt], name: "idx_Session_expires_at")
 }
 
 model DraftState {
@@ -48,6 +50,8 @@ model DraftFile {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([sortOrder, path], name: "idx_DraftFile_sort_order")
 }
 
 model Revision {
@@ -64,6 +68,8 @@ model Revision {
   rollbackFrom   Int?
   createdBy      String
   createdAt      DateTime @default(now())
+
+  @@index([isActive], name: "idx_Revision_is_active")
 }
 
 model RegistryCache {
@@ -90,6 +96,8 @@ model CaddyBinary {
   isActive         Boolean  @default(false)
   lastValidatedRev Int?
   createdAt        DateTime @default(now())
+
+  @@index([isActive], name: "idx_CaddyBinary_is_active")
 }
 
 model AsyncTask {
@@ -107,6 +115,8 @@ model AsyncTask {
   createdBy    String
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @default(now()) @updatedAt
+
+  @@index([createdAt], name: "idx_AsyncTask_created_at")
 }
 
 model AuditLog {
@@ -119,4 +129,6 @@ model AuditLog {
   actor      String
   ipAddress  String
   createdAt  DateTime @default(now())
+
+  @@index([createdAt], name: "idx_AuditLog_created_at")
 }

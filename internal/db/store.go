@@ -3,23 +3,22 @@ package db
 import (
 	"context"
 	"database/sql"
-	_ "embed"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite"
+	"github.com/arsfy/gcorm/pkg/tooling/dbpush"
 
 	"caddy-panel/internal/db/gen/client"
+	"caddy-panel/schema"
 )
 
-//go:embed init.sql
-var initSQL string
-
 type Store struct {
-	SQL    *sql.DB
-	Client *client.Client
+	SQL        *sql.DB
+	Client     *client.Client
+	PushResult *dbpush.Result
 }
 
 func Open(ctx context.Context, dbPath string) (*Store, error) {
@@ -38,7 +37,7 @@ func Open(ctx context.Context, dbPath string) (*Store, error) {
 		dsn = dsn + "&_time_format=sqlite"
 	}
 
-	sqlDB, err := sql.Open("sqlite", dsn)
+	sqlDB, err := openSQLiteDB(dsn, dateTimeColumnsFromSchema(schema.FS))
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
@@ -49,36 +48,51 @@ func Open(ctx context.Context, dbPath string) (*Store, error) {
 		return nil, fmt.Errorf("ping sqlite: %w", err)
 	}
 
-	idempotentSQL := strings.ReplaceAll(initSQL, `CREATE TABLE "`, `CREATE TABLE IF NOT EXISTS "`)
-	for _, tsCol := range []string{"created_at", "updated_at", "expires_at", "fetched_at", "started_at", "finished_at"} {
-		idempotentSQL = strings.ReplaceAll(idempotentSQL, `"`+tsCol+`" TEXT`, `"`+tsCol+`" DATETIME`)
-	}
-	if _, err := sqlDB.ExecContext(ctx, idempotentSQL); err != nil {
+	pushRes, err := dbpush.Push(ctx, sqlDB, dbpush.Options{
+		SchemaFS:         schema.FS,
+		SchemaRoot:       ".",
+		DatabaseURL:      dsn,
+		AllowDestructive: false,
+	})
+	if err != nil {
 		_ = sqlDB.Close()
-		return nil, fmt.Errorf("apply schema: %w", err)
+		return nil, fmt.Errorf("dbpush schema sync: %w", err)
 	}
-
-	// Useful indexes for frequent queries
-	indexes := []string{
-		`CREATE INDEX IF NOT EXISTS "idx_Revision_is_active" ON "Revision" ("is_active");`,
-		`CREATE INDEX IF NOT EXISTS "idx_DraftFile_sort_order" ON "DraftFile" ("sort_order", "path");`,
-		`CREATE INDEX IF NOT EXISTS "idx_CaddyBinary_is_active" ON "CaddyBinary" ("is_active");`,
-		`CREATE INDEX IF NOT EXISTS "idx_AsyncTask_created_at" ON "AsyncTask" ("created_at" DESC);`,
-		`CREATE INDEX IF NOT EXISTS "idx_AuditLog_created_at" ON "AuditLog" ("created_at" DESC);`,
-		`CREATE INDEX IF NOT EXISTS "idx_Session_expires_at" ON "Session" ("expires_at");`,
-	}
-	for _, idx := range indexes {
-		if _, err := sqlDB.ExecContext(ctx, idx); err != nil {
-			_ = sqlDB.Close()
-			return nil, fmt.Errorf("create index: %w", err)
-		}
-	}
+	logSchemaPushResult(slog.Default(), pushRes)
 
 	c := client.New(sqlDB, client.WithDialect("sqlite"))
 	return &Store{
-		SQL:    sqlDB,
-		Client: c,
+		SQL:        sqlDB,
+		Client:     c,
+		PushResult: pushRes,
 	}, nil
+}
+
+func logSchemaPushResult(logger *slog.Logger, res *dbpush.Result) {
+	if logger == nil || res == nil {
+		return
+	}
+	if res.Noop || res.ChangeCount == 0 {
+		logger.Info("database schema sync: no changes detected",
+			"provider", res.Provider,
+			"models", res.ModelCount,
+			"hash", res.SchemaHash,
+		)
+		return
+	}
+	logger.Info("database schema sync: applied schema changes",
+		"provider", res.Provider,
+		"models", res.ModelCount,
+		"changes", res.ChangeCount,
+		"appliedStatements", len(res.AppliedStatements),
+		"hash", res.SchemaHash,
+	)
+	for i, stmt := range res.AppliedStatements {
+		logger.Info("database schema change applied",
+			"index", i+1,
+			"sql", stmt,
+		)
+	}
 }
 
 func (s *Store) Close() error {
