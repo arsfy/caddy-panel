@@ -449,7 +449,7 @@ func (s *Service) GetDraftOverview(ctx context.Context) (*DraftOverview, error) 
 	}
 
 	draftMap := make(map[string]model.DraftFile, len(draftFiles))
-	var sites []SiteSummary
+	sites := make([]SiteSummary, 0)
 	mainModified := false
 	hasChanges := false
 
@@ -466,11 +466,12 @@ func (s *Service) GetDraftOverview(ctx context.Context) (*DraftOverview, error) 
 		}
 
 		sum := SiteSummary{
-			Path:     df.Path,
-			Name:     strings.TrimSuffix(filepath.Base(df.Path), ".caddy"),
-			Disabled: df.Disabled,
-			Modified: modified,
-			IsNew:    !existed,
+			Path:      df.Path,
+			Name:      strings.TrimSuffix(filepath.Base(df.Path), ".caddy"),
+			Disabled:  df.Disabled,
+			Addresses: []string{},
+			Modified:  modified,
+			IsNew:     !existed,
 		}
 		if sv, pErr := caddyfile.ParseSiteFile(df.Path, df.Content); pErr == nil {
 			sum.Disabled = sv.Disabled
@@ -1967,7 +1968,7 @@ func computeWorkspaceDiffs(activeMap map[string]SnapshotFile, candidate []Snapsh
 		return allPaths[i] < allPaths[j]
 	})
 
-	var diffs []caddyfile.FileDiff
+	diffs := make([]caddyfile.FileDiff, 0)
 	hasChanges := false
 	for _, p := range allPaths {
 		oldTxt := ""

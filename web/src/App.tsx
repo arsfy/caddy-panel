@@ -83,7 +83,7 @@ export default function App() {
       const [ov, rt] = await Promise.all([api.getDraft(), api.runtimeStatus()])
       setDraft(ov)
       setRuntime(rt)
-      if (!selectedSitePath && ov.sites.length > 0) {
+      if (!selectedSitePath && (ov.sites?.length ?? 0) > 0) {
         setSelectedSitePath(ov.sites[0].path)
       }
       return ov
@@ -225,7 +225,7 @@ export default function App() {
         deletePaths: [path],
       })
       setDraft(ov)
-      const nextSite = ov.sites[0]?.path || ""
+      const nextSite = ov.sites?.[0]?.path || ""
       setSelectedSitePath(nextSite)
       if (!nextSite) setCurrentFile(null)
       notify(`Removed ${path} from draft`)
@@ -282,7 +282,7 @@ export default function App() {
       if (nav === "global") {
         setCurrentFile(await api.getDraftFile("Caddyfile"))
       } else if (selectedSitePath) {
-        const target = ov.sites.find((s) => s.path === selectedSitePath)?.path || ov.sites[0]?.path
+        const target = ov.sites?.find((s) => s.path === selectedSitePath)?.path || ov.sites?.[0]?.path
         if (target) {
           setSelectedSitePath(target)
           setCurrentFile(await api.getDraftFile(target))
@@ -307,15 +307,9 @@ export default function App() {
       <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
         <div className="w-full max-w-sm space-y-6 rounded-lg border border-zinc-800/90 bg-zinc-950 p-6 shadow-2xl">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-emerald-400">
-              <Shield className="h-5 w-5" />
-              <span className="font-mono text-xs uppercase tracking-widest">
-                127.0.0.1:18090
-              </span>
-            </div>
             <h1 className="text-lg font-semibold text-zinc-100">Caddy Control Panel</h1>
             <p className="text-xs text-zinc-400">
-              Single-admin authentication (initial password hash injected via Docker Compose Secret)
+              This is the Description Text
             </p>
           </div>
 
@@ -357,7 +351,7 @@ export default function App() {
     if (!q) return true
     return (
       s.name.toLowerCase().includes(q) ||
-      s.addresses.some((a) => a.toLowerCase().includes(q))
+      (s.addresses || []).some((a) => a.toLowerCase().includes(q))
     )
   })
 
@@ -382,7 +376,7 @@ export default function App() {
               }`}
             >
               <Globe className="h-3.5 w-3.5" />
-              Sites ({draft?.sites.length || 0})
+              Sites ({draft?.sites?.length || 0})
             </button>
             <button
               type="button"
@@ -563,8 +557,8 @@ export default function App() {
                         </div>
                       </div>
                       <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
-                        {s.addresses.slice(0, 2).join(", ")}
-                        {s.addresses.length > 2 ? ` +${s.addresses.length - 2}` : ""}
+                        {(s.addresses || []).slice(0, 2).join(", ")}
+                        {(s.addresses?.length ?? 0) > 2 ? ` +${s.addresses.length - 2}` : ""}
                       </div>
                     </button>
                   )
