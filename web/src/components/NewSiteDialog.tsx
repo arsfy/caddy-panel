@@ -156,7 +156,7 @@ export function NewSiteDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={copySourcePath ? Copy : Plus} tone="emerald">
+        <DialogHeader tone="emerald">
           <DialogTitle>{copySourcePath ? `Duplicate ${copySourcePath}` : "Create site"}</DialogTitle>
           <DialogDescription>
             Saved as <code className="text-zinc-300">sites/*.caddy</code> in the draft and picked up by{" "}
@@ -275,7 +275,6 @@ export function NewSiteDialog({
                             {t.label}
                           </span>
                           <span className="text-[10px] leading-tight text-zinc-500">{t.desc}</span>
-                          <code className="mt-auto rounded bg-zinc-900 px-1 text-[9.5px] text-zinc-500">{t.code}</code>
                         </button>
                       )
                     })}

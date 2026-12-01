@@ -927,12 +927,33 @@ func buildNewSiteTemplate(logName string, addrs []string, mode, upstream, rootPa
 	return sb.String()
 }
 
+// Defaults applied to new reverse-proxy sites when the client sends no explicit
+// proxy spec: forward the real client IP (resolved through trusted_proxies),
+// flush immediately for SSE / streaming, and keep WebSocket connections open
+// across config reloads.
+const (
+	defaultProxyFlushInterval    = "-1"
+	defaultProxyStreamCloseDelay = "5m"
+)
+
+func defaultProxyHeadersUp() []caddyfile.HeaderOp {
+	return []caddyfile.HeaderOp{
+		{Op: "set", Field: "X-Real-IP", Value: "{client_ip}"},
+		{Op: "set", Field: "X-Forwarded-For", Value: "{client_ip}"},
+	}
+}
+
 // sanitizeNewSiteProxy normalizes a client-supplied reverse_proxy spec for a
 // brand-new site: it drops AST ids and raw passthrough text, removes empty
 // header rules, and falls back to the single upstream (or 127.0.0.1:8080).
+// A nil spec yields the recommended defaults (client IP, SSE, WebSocket).
 func sanitizeNewSiteProxy(in *caddyfile.ReverseProxyView, upstream string) caddyfile.ReverseProxyView {
 	var rp caddyfile.ReverseProxyView
-	if in != nil {
+	if in == nil {
+		rp.HeadersUp = defaultProxyHeadersUp()
+		rp.FlushInterval = defaultProxyFlushInterval
+		rp.StreamCloseDelay = defaultProxyStreamCloseDelay
+	} else {
 		for _, u := range in.Upstreams {
 			if u = strings.TrimSpace(u); u != "" {
 				rp.Upstreams = append(rp.Upstreams, u)
@@ -962,6 +983,7 @@ func sanitizeNewSiteProxy(in *caddyfile.ReverseProxyView, upstream string) caddy
 		rp.HeadersUp = cleanOps(in.HeadersUp)
 		rp.HeadersDown = cleanOps(in.HeadersDown)
 		rp.FlushInterval = strings.TrimSpace(in.FlushInterval)
+		rp.StreamCloseDelay = strings.TrimSpace(in.StreamCloseDelay)
 		if t := in.Transport; t != nil {
 			tr := caddyfile.ProxyTransportView{
 				DialTimeout:           strings.TrimSpace(t.DialTimeout),

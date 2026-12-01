@@ -6,22 +6,22 @@ import (
 
 // SiteFileView is the bidirectional structured representation of a site Caddyfile.
 type SiteFileView struct {
-	Disabled      bool            `json:"disabled"`
-	EffectiveRaw  string          `json:"effectiveRaw,omitempty"`
-	EnableDiff    string          `json:"enableDiff,omitempty"`
-	Blocks        []SiteBlockView `json:"blocks"`
+	Disabled     bool            `json:"disabled"`
+	EffectiveRaw string          `json:"effectiveRaw,omitempty"`
+	EnableDiff   string          `json:"enableDiff,omitempty"`
+	Blocks       []SiteBlockView `json:"blocks"`
 }
 
 type SiteBlockView struct {
-	ID          string            `json:"id"`
-	Addresses   []string          `json:"addresses"`
-	CommonLog   CommonLogSetting  `json:"commonLog"`
-	TLS         TLSSetting        `json:"tls"`
-	Root        RootSetting       `json:"root"`
-	Encode      EncodeSetting     `json:"encode"`
+	ID          string             `json:"id"`
+	Addresses   []string           `json:"addresses"`
+	CommonLog   CommonLogSetting   `json:"commonLog"`
+	TLS         TLSSetting         `json:"tls"`
+	Root        RootSetting        `json:"root"`
+	Encode      EncodeSetting      `json:"encode"`
 	RequestBody RequestBodySetting `json:"requestBody"`
-	CustomLog   CustomLogSetting  `json:"customLog"`
-	Entries     []RouteEntryView  `json:"entries"`
+	CustomLog   CustomLogSetting   `json:"customLog"`
+	Entries     []RouteEntryView   `json:"entries"`
 }
 
 type CommonLogSetting struct {
@@ -66,30 +66,30 @@ type CustomLogSetting struct {
 }
 
 type RouteEntryView struct {
-	ID         string             `json:"id,omitempty"`
-	Kind       string             `json:"kind"` // "handle", "handle_path", "matcher", "reverse_proxy", "import", "file_server", "try_files", "rewrite", "redir", "header", "respond", "metrics", "raw"
-	Matcher    string             `json:"matcher,omitempty"`
-	Children   []RouteEntryView   `json:"children,omitempty"`
-	MatcherDef *NamedMatcherView  `json:"matcherDef,omitempty"`
-	Proxy      *ReverseProxyView  `json:"proxy,omitempty"`
-	ImportName string             `json:"importName,omitempty"`
-	ImportArgs []string           `json:"importArgs,omitempty"`
-	FileServer *FileServerView    `json:"fileServer,omitempty"`
-	TryFiles   []string           `json:"tryFiles,omitempty"`
-	RewriteTo  string             `json:"rewriteTo,omitempty"`
-	RedirTo    string             `json:"redirTo,omitempty"`
-	RedirCode  string             `json:"redirCode,omitempty"`
-	Header     *HeaderBlockView   `json:"header,omitempty"`
-	Respond    *RespondView       `json:"respond,omitempty"`
-	RawName    string             `json:"rawName,omitempty"`
-	RawText    string             `json:"rawText,omitempty"`
+	ID         string            `json:"id,omitempty"`
+	Kind       string            `json:"kind"` // "handle", "handle_path", "matcher", "reverse_proxy", "import", "file_server", "try_files", "rewrite", "redir", "header", "respond", "metrics", "raw"
+	Matcher    string            `json:"matcher,omitempty"`
+	Children   []RouteEntryView  `json:"children,omitempty"`
+	MatcherDef *NamedMatcherView `json:"matcherDef,omitempty"`
+	Proxy      *ReverseProxyView `json:"proxy,omitempty"`
+	ImportName string            `json:"importName,omitempty"`
+	ImportArgs []string          `json:"importArgs,omitempty"`
+	FileServer *FileServerView   `json:"fileServer,omitempty"`
+	TryFiles   []string          `json:"tryFiles,omitempty"`
+	RewriteTo  string            `json:"rewriteTo,omitempty"`
+	RedirTo    string            `json:"redirTo,omitempty"`
+	RedirCode  string            `json:"redirCode,omitempty"`
+	Header     *HeaderBlockView  `json:"header,omitempty"`
+	Respond    *RespondView      `json:"respond,omitempty"`
+	RawName    string            `json:"rawName,omitempty"`
+	RawText    string            `json:"rawText,omitempty"`
 }
 
 type NamedMatcherView struct {
-	Name   string   `json:"name"`             // e.g. "@hls"
-	Type   string   `json:"type"`             // "path", "path_regexp", "method", "header", "expression", "not", "block", "other"
-	Args   []string `json:"args,omitempty"`   // e.g. ["/blog", "/about"] or ["hls", `\.(m3u8|ts)$`]
-	RawBlock string `json:"rawBlock,omitempty"`
+	Name     string   `json:"name"`           // e.g. "@hls"
+	Type     string   `json:"type"`           // "path", "path_regexp", "method", "header", "expression", "not", "block", "other"
+	Args     []string `json:"args,omitempty"` // e.g. ["/blog", "/about"] or ["hls", `\.(m3u8|ts)$`]
+	RawBlock string   `json:"rawBlock,omitempty"`
 }
 
 type HeaderOp struct {
@@ -101,13 +101,16 @@ type HeaderOp struct {
 }
 
 type ReverseProxyView struct {
-	Upstreams     []string            `json:"upstreams"`
-	Imports       []SnippetCallView   `json:"imports,omitempty"`
-	HeadersUp     []HeaderOp          `json:"headersUp,omitempty"`
-	HeadersDown   []HeaderOp          `json:"headersDown,omitempty"`
-	FlushInterval string              `json:"flushInterval,omitempty"`
-	Transport     *ProxyTransportView `json:"transport,omitempty"`
-	ExtraRaw      []RawChildView      `json:"extraRaw,omitempty"`
+	Upstreams     []string          `json:"upstreams"`
+	Imports       []SnippetCallView `json:"imports,omitempty"`
+	HeadersUp     []HeaderOp        `json:"headersUp,omitempty"`
+	HeadersDown   []HeaderOp        `json:"headersDown,omitempty"`
+	FlushInterval string            `json:"flushInterval,omitempty"`
+	// StreamCloseDelay keeps upgraded (WebSocket) and streaming connections
+	// open for this long after a config reload instead of closing them.
+	StreamCloseDelay string              `json:"streamCloseDelay,omitempty"`
+	Transport        *ProxyTransportView `json:"transport,omitempty"`
+	ExtraRaw         []RawChildView      `json:"extraRaw,omitempty"`
 }
 
 type SnippetCallView struct {
@@ -149,16 +152,16 @@ type RespondView struct {
 
 // GlobalFileView represents the main Caddyfile (global options, snippets, imports, and fallback sites).
 type GlobalFileView struct {
-	HasGlobalBlock bool                `json:"hasGlobalBlock"`
-	Email          string              `json:"email,omitempty"`
-	EmailID        string              `json:"emailId,omitempty"`
-	Logs           []GlobalLogView     `json:"logs,omitempty"`
-	Metrics        GlobalMetricsView   `json:"metrics"`
-	Servers        GlobalServersView   `json:"servers"`
-	ExtraGlobal    []RawChildView      `json:"extraGlobal,omitempty"`
-	Snippets       []SnippetView       `json:"snippets,omitempty"`
-	Imports        []GlobalImportView  `json:"imports,omitempty"`
-	FallbackSites  []SiteBlockView     `json:"fallbackSites,omitempty"`
+	HasGlobalBlock bool               `json:"hasGlobalBlock"`
+	Email          string             `json:"email,omitempty"`
+	EmailID        string             `json:"emailId,omitempty"`
+	Logs           []GlobalLogView    `json:"logs,omitempty"`
+	Metrics        GlobalMetricsView  `json:"metrics"`
+	Servers        GlobalServersView  `json:"servers"`
+	ExtraGlobal    []RawChildView     `json:"extraGlobal,omitempty"`
+	Snippets       []SnippetView      `json:"snippets,omitempty"`
+	Imports        []GlobalImportView `json:"imports,omitempty"`
+	FallbackSites  []SiteBlockView    `json:"fallbackSites,omitempty"`
 }
 
 type GlobalLogView struct {
@@ -620,6 +623,11 @@ func tryExtractReverseProxy(src string, d *Directive) (*ReverseProxyView, string
 		case "flush_interval":
 			if !ch.HasBlock && len(ch.Args) == 1 && rp.FlushInterval == "" {
 				rp.FlushInterval = ch.Args[0].Value
+				continue
+			}
+		case "stream_close_delay":
+			if !ch.HasBlock && len(ch.Args) == 1 && rp.StreamCloseDelay == "" {
+				rp.StreamCloseDelay = ch.Args[0].Value
 				continue
 			}
 		case "transport":

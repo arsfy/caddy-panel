@@ -705,6 +705,23 @@ func diffSingleRouteEntry(
 	}}, nil
 }
 
+// diffScalarChild patches a single-argument child directive (e.g. flush_interval)
+// inside an existing block: removes it, rewrites its argument, or queues an insert.
+func diffScalarChild(name string, dir *Directive, oldVal, newVal string, bottomInserts *[]string) []byteEdit {
+	if oldVal == newVal {
+		return nil
+	}
+	switch {
+	case dir != nil && newVal == "":
+		return []byteEdit{{Start: dir.LineSpan[0], End: dir.LineSpan[1], Text: ""}}
+	case dir != nil && len(dir.Args) == 1:
+		return []byteEdit{{Start: dir.Args[0].Start, End: dir.Args[0].End, Text: FormatArg(newVal, dir.Args[0].Quote)}}
+	case dir == nil && newVal != "":
+		*bottomInserts = append(*bottomInserts, name+" "+FormatArg(newVal, ""))
+	}
+	return nil
+}
+
 func diffReverseProxyInPlace(src string, d *Directive, orig, upd RouteEntryView) ([]byteEdit, error) {
 	indent := d.Indent
 	if indent == "" {
@@ -715,7 +732,7 @@ func diffReverseProxyInPlace(src string, d *Directive, orig, upd RouteEntryView)
 
 	// If originally had no '{ ... }' block and now needs one (or vice versa), replace d.Span cleanly
 	needsBlock := len(up.Imports) > 0 || len(up.HeadersUp) > 0 || len(up.HeadersDown) > 0 ||
-		up.FlushInterval != "" || up.Transport != nil || len(up.ExtraRaw) > 0
+		up.FlushInterval != "" || up.StreamCloseDelay != "" || up.Transport != nil || len(up.ExtraRaw) > 0
 	if !d.HasBlock || !needsBlock {
 		return []byteEdit{{
 			Start: d.Span[0],
@@ -747,11 +764,14 @@ func diffReverseProxyInPlace(src string, d *Directive, orig, upd RouteEntryView)
 
 	// Index existing child directives
 	childByID := make(map[string]*Directive)
-	var flushDir, transportDir *Directive
+	var flushDir, streamCloseDir, transportDir *Directive
 	for _, ch := range d.Children {
 		childByID[ch.ID] = ch
 		if ch.Name == "flush_interval" && flushDir == nil {
 			flushDir = ch
+		}
+		if ch.Name == "stream_close_delay" && streamCloseDir == nil {
+			streamCloseDir = ch
 		}
 		if ch.Name == "transport" && len(ch.Args) == 1 && ch.Args[0].Value == "http" && transportDir == nil {
 			transportDir = ch
@@ -792,20 +812,9 @@ func diffReverseProxyInPlace(src string, d *Directive, orig, upd RouteEntryView)
 		edits = append(edits, diffProxyHeaderOps("header_down", childByID, op.HeadersDown, up.HeadersDown, &bottomInserts)...)
 	}
 
-	// 5. FlushInterval
-	if op.FlushInterval != up.FlushInterval {
-		if flushDir != nil && up.FlushInterval == "" {
-			edits = append(edits, byteEdit{Start: flushDir.LineSpan[0], End: flushDir.LineSpan[1], Text: ""})
-		} else if flushDir != nil && up.FlushInterval != "" {
-			edits = append(edits, byteEdit{
-				Start: flushDir.Args[0].Start,
-				End:   flushDir.Args[0].End,
-				Text:  FormatArg(up.FlushInterval, flushDir.Args[0].Quote),
-			})
-		} else if flushDir == nil && up.FlushInterval != "" {
-			bottomInserts = append(bottomInserts, "flush_interval "+FormatArg(up.FlushInterval, ""))
-		}
-	}
+	// 5. FlushInterval / StreamCloseDelay (single-argument scalars)
+	edits = append(edits, diffScalarChild("flush_interval", flushDir, op.FlushInterval, up.FlushInterval, &bottomInserts)...)
+	edits = append(edits, diffScalarChild("stream_close_delay", streamCloseDir, op.StreamCloseDelay, up.StreamCloseDelay, &bottomInserts)...)
 
 	// 6. Transport HTTP
 	if !reflect.DeepEqual(op.Transport, up.Transport) {
@@ -1578,7 +1587,7 @@ func renderReverseProxy(matcher string, rp ReverseProxyView, indent string) stri
 	}
 
 	hasBody := len(rp.Imports) > 0 || len(rp.HeadersUp) > 0 || len(rp.HeadersDown) > 0 ||
-		rp.FlushInterval != "" || rp.Transport != nil || len(rp.ExtraRaw) > 0
+		rp.FlushInterval != "" || rp.StreamCloseDelay != "" || rp.Transport != nil || len(rp.ExtraRaw) > 0
 	if !hasBody {
 		return sb.String()
 	}
@@ -1596,6 +1605,9 @@ func renderReverseProxy(matcher string, rp ReverseProxyView, indent string) stri
 	}
 	if rp.FlushInterval != "" {
 		sb.WriteString(childIndent + "flush_interval " + FormatArg(rp.FlushInterval, "") + "\n")
+	}
+	if rp.StreamCloseDelay != "" {
+		sb.WriteString(childIndent + "stream_close_delay " + FormatArg(rp.StreamCloseDelay, "") + "\n")
 	}
 	if rp.Transport != nil {
 		sb.WriteString(childIndent + renderTransportHTTP(*rp.Transport, childIndent) + "\n")
