@@ -5,10 +5,6 @@
 	}
 }
 
-(bt_proxy) {
-	reverse_proxy {args[0]}
-}
-
 (deny_sensitive) {
 	@sensitive path /.git /.git/* /.env /.env.*
 	respond @sensitive 404

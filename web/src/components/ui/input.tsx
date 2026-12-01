@@ -18,6 +18,46 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
 )
 Input.displayName = "Input"
 
+const parseWords = (text: string, commas: boolean) => {
+  const t = (commas ? text.replace(/,/g, " ") : text).trim()
+  return t ? t.split(/\s+/) : []
+}
+
+/**
+ * Text input bound to a list of space-separated words. Keeps the raw text locally
+ * so typing separators (spaces / trailing commas) isn't swallowed on re-render.
+ */
+export function WordsInput({
+  value,
+  onChange,
+  commas = false,
+  ...props
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
+  value: string[] | undefined
+  onChange: (words: string[]) => void
+  /** Also treat commas as separators. */
+  commas?: boolean
+}) {
+  const words = value || []
+  const key = words.join("\u0000")
+  const [text, setText] = React.useState(words.join(" "))
+  React.useEffect(() => {
+    // Resync only when the parent value diverges from what the local text parses to.
+    if (parseWords(text, commas).join("\u0000") !== key) setText(words.join(" "))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return (
+    <Input
+      {...props}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        onChange(parseWords(e.target.value, commas))
+      }}
+    />
+  )
+}
+
 export const Textarea = React.forwardRef<
   HTMLTextAreaElement,
   React.TextareaHTMLAttributes<HTMLTextAreaElement>

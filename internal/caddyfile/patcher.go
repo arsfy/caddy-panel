@@ -687,7 +687,7 @@ func diffSingleRouteEntry(
 		return diffHeaderBlockInPlace(src, d, orig, upd)
 	}
 
-	// Surgical path for import snippet (e.g. 'import bt_proxy 127.0.0.1:8080')
+	// Surgical path for import snippet (e.g. 'import common example.com')
 	if orig.Kind == "import" && upd.Kind == "import" && orig.ImportName == upd.ImportName &&
 		len(orig.ImportArgs) == 1 && len(upd.ImportArgs) == 1 && len(d.Args) == 2 {
 		return []byteEdit{{
@@ -1557,6 +1557,12 @@ func formatHeaderOp(op HeaderOp) string {
 		}
 	}
 	return FormatArg(field, "") + " " + FormatArg(op.Value, op.Quote)
+}
+
+// RenderReverseProxy renders a reverse_proxy directive (and its body, if any)
+// at the given indentation. The first line carries no leading indent.
+func RenderReverseProxy(matcher string, rp ReverseProxyView, indent string) string {
+	return renderReverseProxy(matcher, rp, indent)
 }
 
 func renderReverseProxy(matcher string, rp ReverseProxyView, indent string) string {

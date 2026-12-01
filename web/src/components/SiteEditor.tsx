@@ -14,10 +14,10 @@ import {
 import { api } from "@/lib/api"
 import { useHotkey } from "@/lib/hooks"
 import type { FileDetailResponse, FileDiff, SiteBlockView, SiteFileView } from "@/lib/types"
-import { cn, splitWords } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { CodeEditor } from "@/components/ui/code-editor"
-import { Input, Select, Textarea } from "@/components/ui/input"
+import { Input, Select, Textarea, WordsInput } from "@/components/ui/input"
 import {
   Badge,
   Callout,
@@ -591,14 +591,14 @@ export function SiteEditor({
                         />
                       }
                     >
-                      <Input
+                      <WordsInput
                         className="max-w-65 font-mono"
                         placeholder="zstd gzip"
                         disabled={!currentBlock.encode.enabled}
-                        value={(currentBlock.encode.algorithms || []).join(" ")}
-                        onChange={(e) =>
+                        value={currentBlock.encode.algorithms}
+                        onChange={(words) =>
                           updateBlock(activeBlockIdx, {
-                            encode: { ...currentBlock.encode, algorithms: splitWords(e.target.value) },
+                            encode: { ...currentBlock.encode, algorithms: words },
                           })
                         }
                       />

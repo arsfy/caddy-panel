@@ -12,10 +12,10 @@ import {
 import { api } from "@/lib/api"
 import { useHotkey } from "@/lib/hooks"
 import type { FileDetailResponse, FileDiff, GlobalFileView, GlobalLogView } from "@/lib/types"
-import { cn, splitWords } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { CodeEditor } from "@/components/ui/code-editor"
-import { Field, Input, Select } from "@/components/ui/input"
+import { Field, Input, Select, WordsInput } from "@/components/ui/input"
 import { Badge, Callout, EmptyState, Panel, ProgressBar, Switch } from "@/components/ui/primitives"
 import { FileDiffList } from "./DiffView"
 import { EditorToolbar, SaveButton, SettingRow, UnsavedBar, type EditorMode } from "./EditorChrome"
@@ -282,12 +282,12 @@ export function GlobalEditor({
                         )}
                         {(gv.servers.trustedMode === "combine" || gv.servers.trustedMode === "static") && (
                           <Field label="Static trusted ranges" hint="Space-separated">
-                            <Input
+                            <WordsInput
                               className="font-mono"
                               placeholder="private_ranges 127.0.0.1/8"
-                              value={(gv.servers.staticRanges || []).join(" ")}
-                              onChange={(e) =>
-                                updateGv({ servers: { ...gv.servers, staticRanges: splitWords(e.target.value) } })
+                              value={gv.servers.staticRanges}
+                              onChange={(words) =>
+                                updateGv({ servers: { ...gv.servers, staticRanges: words } })
                               }
                             />
                           </Field>
@@ -295,12 +295,12 @@ export function GlobalEditor({
                       </div>
 
                       <Field label="Client IP header priority" code="client_ip_headers" hint="Space-separated, highest priority first" className="md:col-span-2">
-                        <Input
+                        <WordsInput
                           className="font-mono"
                           placeholder="CF-Connecting-IP X-Forwarded-For"
-                          value={(gv.servers.clientIpHeaders || []).join(" ")}
-                          onChange={(e) =>
-                            updateGv({ servers: { ...gv.servers, clientIpHeaders: splitWords(e.target.value) } })
+                          value={gv.servers.clientIpHeaders}
+                          onChange={(words) =>
+                            updateGv({ servers: { ...gv.servers, clientIpHeaders: words } })
                           }
                         />
                       </Field>
@@ -370,10 +370,10 @@ export function GlobalEditor({
                                 <Input className="font-mono" placeholder="10" value={lg.rollKeep || ""} onChange={(e) => updateLog(idx, { rollKeep: e.target.value })} />
                               </td>
                               <td className="px-1.5 py-1">
-                                <Input className="font-mono" placeholder="http.log.error" value={(lg.include || []).join(" ")} onChange={(e) => updateLog(idx, { include: splitWords(e.target.value) })} />
+                                <WordsInput className="font-mono" placeholder="http.log.error" value={lg.include} onChange={(words) => updateLog(idx, { include: words })} />
                               </td>
                               <td className="px-1.5 py-1">
-                                <Input className="font-mono" placeholder="http.log.access" value={(lg.exclude || []).join(" ")} onChange={(e) => updateLog(idx, { exclude: splitWords(e.target.value) })} />
+                                <WordsInput className="font-mono" placeholder="http.log.access" value={lg.exclude} onChange={(words) => updateLog(idx, { exclude: words })} />
                               </td>
                               <td className="px-1 py-1">
                                 <Button

@@ -22,10 +22,11 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react"
-import type { HeaderOp, ReverseProxyView, RouteEntryView } from "@/lib/types"
-import { cn, splitWords } from "@/lib/utils"
+import type { RouteEntryView } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Field, Input, Select, Textarea } from "@/components/ui/input"
+import { Field, Input, Select, Textarea, WordsInput } from "@/components/ui/input"
+import { HeaderOpsEditor, ProxyRulesEditor } from "./ProxyEditor"
 import { Switch } from "@/components/ui/primitives"
 
 type Kind = RouteEntryView["kind"]
@@ -34,7 +35,7 @@ const KIND_META: Record<Kind, { label: string; desc: string; icon: LucideIcon; t
   handle: { label: "handle", desc: "Keeps path prefix", icon: Route, tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25" },
   handle_path: { label: "handle_path", desc: "Strips matched prefix", icon: FolderTree, tone: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25" },
   matcher: { label: "@matcher", desc: "Named request matcher", icon: AtSign, tone: "text-violet-300 bg-violet-500/10 border-violet-500/25" },
-  reverse_proxy: { label: "reverse_proxy", desc: "Proxy to upstream(s)", icon: Network, tone: "text-sky-300 bg-sky-500/10 border-sky-500/25" },
+  reverse_proxy: { label: "reverse_proxy", desc: "Proxy to upstreams, Host & header rules", icon: Network, tone: "text-sky-300 bg-sky-500/10 border-sky-500/25" },
   import: { label: "import", desc: "Import a shared snippet", icon: PackageOpen, tone: "text-amber-300 bg-amber-500/10 border-amber-500/25" },
   file_server: { label: "file_server", desc: "Serve static files", icon: FileText, tone: "text-sky-300 bg-sky-500/10 border-sky-500/25" },
   try_files: { label: "try_files", desc: "Fallback paths (SPA)", icon: Layers, tone: "text-sky-300 bg-sky-500/10 border-sky-500/25" },
@@ -58,7 +59,7 @@ function createDefaultEntry(kind: Kind): RouteEntryView {
       return {
         kind: "handle",
         matcher: "/api/*",
-        children: [{ kind: "import", importName: "bt_proxy", importArgs: ["127.0.0.1:8080"] }],
+        children: [{ kind: "reverse_proxy", proxy: { upstreams: ["127.0.0.1:8080"] } }],
       }
     case "handle_path":
       return {
@@ -71,7 +72,7 @@ function createDefaultEntry(kind: Kind): RouteEntryView {
     case "reverse_proxy":
       return {
         kind: "reverse_proxy",
-        proxy: { upstreams: ["127.0.0.1:8080"], imports: [{ name: "bt_proxy_headers" }] },
+        proxy: { upstreams: ["127.0.0.1:8080"] },
       }
     case "import":
       return { kind: "import", importName: "fs", importArgs: [] }
@@ -372,11 +373,11 @@ function RouteNodeItem({
                 </Field>
               ) : (
                 <Field label="Arguments" hint="Space-separated">
-                  <Input
+                  <WordsInput
                     className="font-mono"
                     placeholder="/api/downloads /api/get"
-                    value={(entry.matcherDef.args || []).join(" ")}
-                    onChange={(e) => onChange({ ...entry, matcherDef: { ...entry.matcherDef!, args: splitWords(e.target.value) } })}
+                    value={entry.matcherDef.args}
+                    onChange={(words) => onChange({ ...entry, matcherDef: { ...entry.matcherDef!, args: words } })}
                   />
                 </Field>
               )}
@@ -384,10 +385,11 @@ function RouteNodeItem({
           )}
 
           {entry.kind === "reverse_proxy" && (
-            <ReverseProxyFields
+            <ProxyRulesEditor
+              value={entry.proxy || { upstreams: ["127.0.0.1:8080"] }}
+              onChange={(proxy) => onChange({ ...entry, proxy })}
               matcher={entry.matcher || ""}
-              proxy={entry.proxy || { upstreams: ["127.0.0.1:8080"] }}
-              onChange={(matcher, proxy) => onChange({ ...entry, matcher, proxy })}
+              onMatcherChange={(matcher) => onChange({ ...entry, matcher })}
             />
           )}
 
@@ -396,17 +398,17 @@ function RouteNodeItem({
               <Field label="Snippet name">
                 <Input
                   className="font-mono"
-                  placeholder="bt_proxy / fs / deny_sensitive"
+                  placeholder="common / fs / deny_sensitive"
                   value={entry.importName || ""}
                   onChange={(e) => onChange({ ...entry, importName: e.target.value })}
                 />
               </Field>
               <Field label="Arguments" hint="Space-separated, e.g. 127.0.0.1:8080">
-                <Input
+                <WordsInput
                   className="font-mono"
                   placeholder="127.0.0.1:8080"
-                  value={(entry.importArgs || []).join(" ")}
-                  onChange={(e) => onChange({ ...entry, importArgs: splitWords(e.target.value) })}
+                  value={entry.importArgs}
+                  onChange={(words) => onChange({ ...entry, importArgs: words })}
                 />
               </Field>
             </div>
@@ -415,11 +417,11 @@ function RouteNodeItem({
           {entry.kind === "file_server" && (
             <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-[1fr_auto]">
               <Field label="Index files" code="index">
-                <Input
+                <WordsInput
                   className="font-mono"
                   placeholder="index.html index.htm"
-                  value={(entry.fileServer?.index || []).join(" ")}
-                  onChange={(e) => onChange({ ...entry, fileServer: { ...entry.fileServer, index: splitWords(e.target.value) } })}
+                  value={entry.fileServer?.index}
+                  onChange={(words) => onChange({ ...entry, fileServer: { ...entry.fileServer, index: words } })}
                 />
               </Field>
               <label className="flex h-7 items-center gap-2 text-[11px] text-zinc-300 cursor-pointer">
@@ -434,11 +436,11 @@ function RouteNodeItem({
 
           {entry.kind === "try_files" && (
             <Field label="Fallback paths" hint="Space-separated">
-              <Input
+              <WordsInput
                 className="font-mono"
                 placeholder="{path} /index.html"
-                value={(entry.tryFiles || []).join(" ")}
-                onChange={(e) => onChange({ ...entry, tryFiles: splitWords(e.target.value) })}
+                value={entry.tryFiles}
+                onChange={(words) => onChange({ ...entry, tryFiles: words })}
               />
             </Field>
           )}
@@ -527,222 +529,6 @@ function RouteNodeItem({
               />
             </Field>
           )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function ReverseProxyFields({
-  matcher,
-  proxy,
-  onChange,
-}: {
-  matcher: string
-  proxy: ReverseProxyView
-  onChange: (matcher: string, proxy: ReverseProxyView) => void
-}) {
-  const hostOpIdx = (proxy.headersUp || []).findIndex((h) => h.op === "set" && h.field.toLowerCase() === "host")
-  const hostValue = hostOpIdx >= 0 ? proxy.headersUp![hostOpIdx].value || "" : ""
-  const [advanced, setAdvanced] = useState(
-    Boolean(
-      proxy.transport?.dialTimeout ||
-        proxy.transport?.readTimeout ||
-        proxy.transport?.writeTimeout ||
-        (proxy.headersUp?.length ?? 0) > 0 ||
-        (proxy.headersDown?.length ?? 0) > 0
-    )
-  )
-
-  const setHostValue = (val: string) => {
-    const cur = [...(proxy.headersUp || [])]
-    if (!val.trim()) {
-      if (hostOpIdx >= 0) cur.splice(hostOpIdx, 1)
-    } else if (hostOpIdx >= 0) {
-      cur[hostOpIdx] = { ...cur[hostOpIdx], value: val }
-    } else {
-      cur.push({ op: "set", field: "Host", value: val })
-    }
-    onChange(matcher, { ...proxy, headersUp: cur })
-  }
-
-  const updateTransport = (patch: Partial<NonNullable<ReverseProxyView["transport"]>>) => {
-    onChange(matcher, { ...proxy, transport: { ...(proxy.transport || {}), ...patch } })
-  }
-
-  return (
-    <div className="space-y-2.5">
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[2fr_1fr]">
-        <Field label="Upstreams" hint="Space-separated">
-          <Input
-            className="font-mono"
-            placeholder="127.0.0.1:8080  https://arsfy.bearblog.dev"
-            value={(proxy.upstreams || []).join(" ")}
-            onChange={(e) => onChange(matcher, { ...proxy, upstreams: splitWords(e.target.value) })}
-          />
-        </Field>
-        <Field label="Imported snippets">
-          <Input
-            className="font-mono"
-            placeholder="bt_proxy_headers"
-            value={(proxy.imports || []).map((i) => i.name).join(" ")}
-            onChange={(e) => {
-              const names = splitWords(e.target.value)
-              const existing = proxy.imports || []
-              onChange(matcher, {
-                ...proxy,
-                imports: names.map((name, idx) => ({ id: existing[idx]?.id, name })),
-              })
-            }}
-          />
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-        <Field label="Upstream Host" code="header_up Host">
-          <Input className="font-mono" placeholder="{upstream_hostport}" value={hostValue} onChange={(e) => setHostValue(e.target.value)} />
-        </Field>
-        <Field label="TLS SNI" code="tls_server_name">
-          <Input
-            className="font-mono"
-            placeholder="arsfy.bearblog.dev"
-            value={proxy.transport?.tlsServerName || ""}
-            onChange={(e) => updateTransport({ tlsServerName: e.target.value })}
-          />
-        </Field>
-        <Field label="Flush interval" code="flush_interval">
-          <Input
-            className="font-mono"
-            placeholder="-1 (immediate)"
-            value={proxy.flushInterval || ""}
-            onChange={(e) => onChange(matcher, { ...proxy, flushInterval: e.target.value })}
-          />
-        </Field>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => setAdvanced(!advanced)}
-        className="flex items-center gap-1 text-[11px] font-medium text-zinc-500 transition-colors hover:text-zinc-200 cursor-pointer"
-      >
-        <ChevronRight className={cn("h-3 w-3 transition-transform", advanced && "rotate-90")} />
-        Timeouts & header rules
-      </button>
-
-      {advanced && (
-        <div className="space-y-3 rounded-md border border-zinc-800/80 bg-zinc-900/30 p-2.5 animate-fade-in">
-          <div className="grid grid-cols-3 gap-2.5">
-            <Field label="Dial" code="dial_timeout">
-              <Input className="font-mono" placeholder="60s" value={proxy.transport?.dialTimeout || ""} onChange={(e) => updateTransport({ dialTimeout: e.target.value })} />
-            </Field>
-            <Field label="Read" code="read_timeout">
-              <Input className="font-mono" placeholder="300s" value={proxy.transport?.readTimeout || ""} onChange={(e) => updateTransport({ readTimeout: e.target.value })} />
-            </Field>
-            <Field label="Write" code="write_timeout">
-              <Input className="font-mono" placeholder="300s" value={proxy.transport?.writeTimeout || ""} onChange={(e) => updateTransport({ writeTimeout: e.target.value })} />
-            </Field>
-          </div>
-          <HeaderOpsEditor
-            label="Upstream request headers"
-            code="header_up"
-            ops={proxy.headersUp || []}
-            onChange={(headersUp) => onChange(matcher, { ...proxy, headersUp })}
-          />
-          <HeaderOpsEditor
-            label="Downstream response headers"
-            code="header_down"
-            ops={proxy.headersDown || []}
-            onChange={(headersDown) => onChange(matcher, { ...proxy, headersDown })}
-          />
-        </div>
-      )}
-    </div>
-  )
-}
-
-function HeaderOpsEditor({
-  label,
-  code,
-  ops,
-  onChange,
-}: {
-  label: string
-  code?: string
-  ops: HeaderOp[]
-  onChange: (ops: HeaderOp[]) => void
-}) {
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
-          {label}
-          {code && <code className="rounded bg-zinc-900 px-1 py-px text-[10px] font-normal text-zinc-500">{code}</code>}
-          <span className="text-zinc-600 tabular">({ops.length})</span>
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={() => onChange([...ops, { op: "set", field: "X-Custom", value: "" }])}
-        >
-          <Plus /> Rule
-        </Button>
-      </div>
-      {ops.length > 0 && (
-        <div className="overflow-hidden rounded-md border border-zinc-800">
-          <div className="grid grid-cols-[84px_1fr_1fr_28px] gap-px border-b border-zinc-800 bg-zinc-900/60 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-            <span className="px-2 py-1">Op</span>
-            <span className="px-2 py-1">Header</span>
-            <span className="px-2 py-1">Value</span>
-            <span />
-          </div>
-          {ops.map((item, idx) => (
-            <div key={item.id || idx} className="grid grid-cols-[84px_1fr_1fr_28px] items-center gap-1 border-b border-zinc-900 p-1 last:border-b-0">
-              <Select
-                value={item.op}
-                onChange={(e) => {
-                  const next = [...ops]
-                  next[idx] = { ...item, op: e.target.value as HeaderOp["op"] }
-                  onChange(next)
-                }}
-                className="h-6 text-[11px]"
-              >
-                <option value="set">set</option>
-                <option value="add">+ add</option>
-                <option value="delete">− delete</option>
-              </Select>
-              <Input
-                className="h-6 font-mono text-[11px]"
-                placeholder="Header-Name"
-                value={item.field}
-                onChange={(e) => {
-                  const next = [...ops]
-                  next[idx] = { ...item, field: e.target.value }
-                  onChange(next)
-                }}
-              />
-              <Input
-                className="h-6 font-mono text-[11px]"
-                placeholder={item.op === "delete" ? "—" : "value"}
-                disabled={item.op === "delete"}
-                value={item.op === "delete" ? "" : item.value || ""}
-                onChange={(e) => {
-                  const next = [...ops]
-                  next[idx] = { ...item, value: e.target.value }
-                  onChange(next)
-                }}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="hover:bg-red-500/10 hover:text-red-400"
-                onClick={() => onChange(ops.filter((_, i) => i !== idx))}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
         </div>
       )}
     </div>

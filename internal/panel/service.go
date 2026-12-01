@@ -139,6 +139,10 @@ type CreateSiteRequest struct {
 	RootPath      string               `json:"rootPath,omitempty"`
 	HostDirectory *hostagent.Selection `json:"hostDirectory,omitempty"`
 	RedirectTo    string               `json:"redirectTo,omitempty"`
+	// Proxy optionally describes the reverse_proxy directive for "proxy" mode
+	// (upstreams, Host / header_up rules, transport options). When nil, a plain
+	// reverse_proxy to Upstream is generated.
+	Proxy *caddyfile.ReverseProxyView `json:"proxy,omitempty"`
 }
 
 type ValidationReport struct {
@@ -867,7 +871,7 @@ func (s *Service) CreateOrDuplicateSite(ctx context.Context, req CreateSiteReque
 		if len(addrs) == 0 {
 			addrs = []string{"http://" + baseName}
 		}
-		content = buildNewSiteTemplate(baseName, addrs, req.Mode, req.Upstream, req.RootPath, req.RedirectTo)
+		content = buildNewSiteTemplate(baseName, addrs, req.Mode, req.Upstream, req.RootPath, req.RedirectTo, req.Proxy)
 	}
 
 	_, err = s.SaveDraft(ctx, SaveDraftRequest{
@@ -884,7 +888,7 @@ func (s *Service) CreateOrDuplicateSite(ctx context.Context, req CreateSiteReque
 	return s.GetDraftFile(ctx, targetPath)
 }
 
-func buildNewSiteTemplate(logName string, addrs []string, mode, upstream, rootPath, redirTo string) string {
+func buildNewSiteTemplate(logName string, addrs []string, mode, upstream, rootPath, redirTo string, proxy *caddyfile.ReverseProxyView) string {
 	var sb strings.Builder
 	sb.WriteString(strings.Join(addrs, ", "))
 	sb.WriteString(" {\n")
@@ -914,16 +918,72 @@ func buildNewSiteTemplate(logName string, addrs []string, mode, upstream, rootPa
 		sb.WriteString(to)
 		sb.WriteString(" 302\n")
 	default: // "proxy"
-		up := upstream
-		if up == "" {
-			up = "127.0.0.1:8080"
-		}
-		sb.WriteString("\thandle {\n\t\timport bt_proxy ")
-		sb.WriteString(up)
+		rp := sanitizeNewSiteProxy(proxy, upstream)
+		sb.WriteString("\thandle {\n\t\t")
+		sb.WriteString(caddyfile.RenderReverseProxy("", rp, "\t\t"))
 		sb.WriteString("\n\t}\n")
 	}
 	sb.WriteString("}\n")
 	return sb.String()
+}
+
+// sanitizeNewSiteProxy normalizes a client-supplied reverse_proxy spec for a
+// brand-new site: it drops AST ids and raw passthrough text, removes empty
+// header rules, and falls back to the single upstream (or 127.0.0.1:8080).
+func sanitizeNewSiteProxy(in *caddyfile.ReverseProxyView, upstream string) caddyfile.ReverseProxyView {
+	var rp caddyfile.ReverseProxyView
+	if in != nil {
+		for _, u := range in.Upstreams {
+			if u = strings.TrimSpace(u); u != "" {
+				rp.Upstreams = append(rp.Upstreams, u)
+			}
+		}
+		for _, imp := range in.Imports {
+			if name := strings.TrimSpace(imp.Name); name != "" {
+				rp.Imports = append(rp.Imports, caddyfile.SnippetCallView{Name: name, Args: imp.Args})
+			}
+		}
+		cleanOps := func(ops []caddyfile.HeaderOp) []caddyfile.HeaderOp {
+			var out []caddyfile.HeaderOp
+			for _, op := range ops {
+				field := strings.TrimSpace(op.Field)
+				if field == "" {
+					continue
+				}
+				switch op.Op {
+				case "set", "add", "delete":
+				default:
+					op.Op = "set"
+				}
+				out = append(out, caddyfile.HeaderOp{Op: op.Op, Field: field, Value: op.Value})
+			}
+			return out
+		}
+		rp.HeadersUp = cleanOps(in.HeadersUp)
+		rp.HeadersDown = cleanOps(in.HeadersDown)
+		rp.FlushInterval = strings.TrimSpace(in.FlushInterval)
+		if t := in.Transport; t != nil {
+			tr := caddyfile.ProxyTransportView{
+				DialTimeout:           strings.TrimSpace(t.DialTimeout),
+				ReadTimeout:           strings.TrimSpace(t.ReadTimeout),
+				WriteTimeout:          strings.TrimSpace(t.WriteTimeout),
+				TLS:                   t.TLS,
+				TLSServerName:         strings.TrimSpace(t.TLSServerName),
+				TLSInsecureSkipVerify: t.TLSInsecureSkipVerify,
+			}
+			if tr != (caddyfile.ProxyTransportView{}) {
+				rp.Transport = &tr
+			}
+		}
+	}
+	if len(rp.Upstreams) == 0 {
+		up := strings.TrimSpace(upstream)
+		if up == "" {
+			up = "127.0.0.1:8080"
+		}
+		rp.Upstreams = strings.Fields(up)
+	}
+	return rp
 }
 
 func (s *Service) ResetDraft(ctx context.Context, actor, ip string) (*DraftOverview, error) {

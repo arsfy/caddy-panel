@@ -11,6 +11,7 @@ import type {
   HostDirectoryListing,
   LogRollChange,
   PluginSearchResult,
+  ReverseProxyView,
   RevisionItem,
   RuntimeStatus,
   SiteFileView,
@@ -171,6 +172,7 @@ export const api = {
     rootPath?: string
     hostDirectory?: HostDirectory
     redirectTo?: string
+    proxy?: ReverseProxyView
   }) =>
     request<FileDetailResponse>("/draft/sites", {
       method: "POST",
