@@ -31,11 +31,16 @@ type Config struct {
 	StateDir      string
 	ContentRoot   string
 	ExternalRoots []string
+	// AllowAnyPath exposes the whole host filesystem ("/") for browsing and
+	// read-only mounting, except system and credential locations.
+	AllowAnyPath bool
 }
 
 type Root struct {
 	Path    string `json:"path"`
 	Managed bool   `json:"managed"`
+	// Host marks the whole-filesystem root enabled by AllowAnyPath.
+	Host bool `json:"host,omitempty"`
 }
 
 type Selection struct {
@@ -46,6 +51,10 @@ type Selection struct {
 type Directories struct {
 	Roots []Root   `json:"roots"`
 	Names []string `json:"names"`
+	// Selectable reports whether the listed directory itself may be chosen;
+	// Reason explains why not.
+	Selectable bool   `json:"selectable"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 type SiteDirectory struct {
@@ -74,6 +83,7 @@ type composeOverride struct {
 
 type Server struct {
 	roots        []Root
+	protected    []string // never mountable from the host root, nor any parent of them
 	overridePath string
 	composeDir   string
 	composeArgs  []string
@@ -82,6 +92,19 @@ type Server struct {
 }
 
 var siteName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}$`)
+
+// systemDirs cannot be mounted from the host root, nor can their parents.
+var systemDirs = []string{
+	"/proc", "/sys", "/dev", "/run", "/var/run", "/boot", "/etc",
+	"/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/usr",
+	"/var/lib/docker", "/var/lib/containerd",
+}
+
+// credentialDirs are refused anywhere in a selected path, or directly inside it.
+var credentialDirs = []string{".ssh", ".gnupg", ".docker", ".kube", ".aws"}
+
+// hiddenHostEntries are pseudo filesystems omitted when listing "/".
+var hiddenHostEntries = map[string]bool{"proc": true, "sys": true, "dev": true}
 
 func SocketPath(stateDir string) string {
 	return filepath.Join(stateDir, "socket", "agent.sock")
@@ -134,6 +157,19 @@ func NewServer(cfg Config) (*Server, error) {
 		server.roots = append(server.roots, Root{Path: resolved, Managed: i == 0})
 	}
 
+	if cfg.AllowAnyPath {
+		server.roots = append(server.roots, Root{Path: "/", Host: true})
+		// The panel's install directory holds .env and secrets/. Keep both the
+		// literal and symlink-resolved forms (e.g. /etc -> /private/etc,
+		// /lib -> /usr/lib) because selections are compared after resolution.
+		for _, p := range append(append([]string(nil), systemDirs...), cfg.StateDir, server.composeDir) {
+			server.protected = append(server.protected, p)
+			if resolved, err := filepath.EvalSymlinks(p); err == nil && resolved != p {
+				server.protected = append(server.protected, resolved)
+			}
+		}
+	}
+
 	if err := os.MkdirAll(filepath.Dir(SocketPath(cfg.StateDir)), 0700); err != nil {
 		return nil, err
 	}
@@ -169,6 +205,35 @@ func NewServer(cfg Config) (*Server, error) {
 func containsPath(root, dir string) bool {
 	rel, err := filepath.Rel(root, dir)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// hostSelectionError explains why a directory under the host root ("/") may not
+// be mounted into Caddy, or returns nil when it may.
+func (s *Server) hostSelectionError(source string) error {
+	if source == "/" {
+		return errors.New("the host root directory cannot be mounted; choose a subdirectory")
+	}
+	for _, p := range s.protected {
+		if containsPath(p, source) {
+			return fmt.Errorf("%s is a protected location and cannot be mounted", p)
+		}
+		if containsPath(source, p) {
+			return fmt.Errorf("mounting %s would expose the protected location %s", source, p)
+		}
+	}
+	for _, part := range strings.Split(source, string(filepath.Separator)) {
+		for _, name := range credentialDirs {
+			if part == name {
+				return fmt.Errorf("credential directories (%s) cannot be mounted", name)
+			}
+		}
+	}
+	for _, name := range credentialDirs {
+		if _, err := os.Lstat(filepath.Join(source, name)); err == nil {
+			return fmt.Errorf("%s contains %s; choose a more specific subdirectory", source, name)
+		}
+	}
+	return nil
 }
 
 func bindMount(source, target string) mount {
@@ -243,8 +308,20 @@ func (s *Server) listDirectories(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		for _, child := range children {
-			if child.IsDir() {
-				directories.Names = append(directories.Names, child.Name())
+			if !child.IsDir() || (root.Host && relative == "." && hiddenHostEntries[child.Name()]) {
+				continue
+			}
+			directories.Names = append(directories.Names, child.Name())
+		}
+		directories.Selectable = true
+		if root.Host {
+			source, err := filepath.EvalSymlinks(filepath.Join(root.Path, relative))
+			if err == nil {
+				err = s.hostSelectionError(source)
+			}
+			if err != nil {
+				directories.Selectable = false
+				directories.Reason = err.Error()
 			}
 		}
 	}
@@ -294,6 +371,12 @@ func (s *Server) prepareSiteDirectory(w http.ResponseWriter, req *http.Request) 
 	if err != nil || !info.IsDir() {
 		http.Error(w, "selected path is not a directory", http.StatusBadRequest)
 		return
+	}
+	if root.Host {
+		if err := s.hostSelectionError(source); err != nil {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
 	}
 	if root.Managed {
 		relative, _ := filepath.Rel(root.Path, source)

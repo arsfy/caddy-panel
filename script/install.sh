@@ -33,6 +33,8 @@ VERSION="${CADDY_PANEL_VERSION:-${DEFAULT_VERSION}}"
 REQUESTED_PORT="${PANEL_PORT:-}"
 ASSUME_YES="${CADDY_PANEL_YES:-0}"
 ADMIN_PASSWORD="${CADDY_PANEL_ADMIN_PASSWORD:-}"
+# Host directories the panel may browse/mount via the host agent: any | restricted.
+HOST_PATHS="${CADDY_PANEL_HOST_PATHS:-}"
 DOCKER_CMD=(docker --host "${DOCKER_SOCKET}")
 
 if [[ -t 2 ]]; then
@@ -60,10 +62,16 @@ Options:
   -v, --version TAG    Release tag to install, e.g. v1.2.0 (default: ${DEFAULT_VERSION})
   -p, --port PORT      Panel port on 127.0.0.1 (default: ${DEFAULT_PORT})
   -y, --yes            Do not prompt; continue past port warnings
+      --host-paths MODE
+                       Host directories the panel may mount read-only:
+                       "any" (default; system and credential paths excluded)
+                       or "restricted" (only ${CONTENT_ROOT}). Re-runs keep
+                       the previous choice unless this is given.
   -h, --help           Show this help
 
 Environment:
-  CADDY_PANEL_DIR, CADDY_PANEL_VERSION, PANEL_PORT, CADDY_PANEL_YES=1
+  CADDY_PANEL_DIR, CADDY_PANEL_VERSION, PANEL_PORT, CADDY_PANEL_YES=1,
+  CADDY_PANEL_HOST_PATHS=any|restricted
   CADDY_PANEL_ADMIN_PASSWORD   Initial admin password for unattended installs
 EOF
 }
@@ -75,6 +83,7 @@ function parse_args() {
       -v | --version) VERSION=${2:?--version requires a value}; shift ;;
       -p | --port) REQUESTED_PORT=${2:?--port requires a value}; shift ;;
       -y | --yes) ASSUME_YES=1 ;;
+      --host-paths) HOST_PATHS=${2:?--host-paths requires a value}; shift ;;
       -h | --help) usage; exit 0 ;;
       *) usage >&2; die "unknown option: $1" ;;
     esac
@@ -349,12 +358,28 @@ function allow_docker_to_read_agent_override() {
   fi
 }
 
+# Explicit --host-paths wins; otherwise keep the choice recorded in an existing
+# installer-managed unit; new installs (and older units) default to "any".
+function resolve_host_paths() {
+  if [[ -z ${HOST_PATHS} ]]; then
+    HOST_PATHS=$(sed -nE 's/^# host-paths: (any|restricted)$/\1/p' "${AGENT_UNIT}" 2>/dev/null | head -n1)
+    HOST_PATHS=${HOST_PATHS:-any}
+  fi
+  [[ ${HOST_PATHS} == any || ${HOST_PATHS} == restricted ]] ||
+    die "--host-paths must be 'any' or 'restricted' (got '${HOST_PATHS}')."
+}
+
 # Quote ExecStart arguments for systemd. The ':' prefix disables $ expansion.
 function write_agent_unit() {
-  local project=$1 arg
+  local project=$1 arg any_path=''
   shift
+  # Only pass the flag to agents built from a source that supports it.
+  if [[ ${HOST_PATHS} == any ]] && grep -q -- 'allow-any-path' cmd/host-agent/main.go 2>/dev/null; then
+    any_path=' -allow-any-path'
+  fi
   cat <<EOF
 ${AGENT_UNIT_HEADER}
+# host-paths: ${HOST_PATHS}
 [Unit]
 Description=Caddy Panel Host Agent
 Wants=docker.service
@@ -366,8 +391,8 @@ Restart=on-failure
 RestartSec=2s
 TimeoutStopSec=160s
 EOF
-  printf 'ExecStart=:%s -project "%s" -content-root "%s"' \
-    "${AGENT_BIN}" "${project}" "${CONTENT_ROOT}"
+  printf 'ExecStart=:%s -project "%s" -content-root "%s"%s' \
+    "${AGENT_BIN}" "${project}" "${CONTENT_ROOT}" "${any_path}"
   for arg in "$@"; do
     arg=${arg//\\/\\\\}
     arg=${arg//\"/\\\"}
@@ -439,6 +464,7 @@ EOF
 
 function main() {
   parse_args "$@"
+  resolve_host_paths
   [[ $(uname -s) == Linux ]] || die 'Caddy Panel must be installed on a Linux host.'
 
   local local_checkout='' saved_port panel_port listeners port own_stack=0
@@ -558,8 +584,13 @@ function main() {
   fi
   [[ -n ${local_checkout} ]] || printf '%s\n' "${VERSION}" >VERSION
 
-  local label=${VERSION}
+  local label=${VERSION} host_paths="not configured (see README.md)"
   [[ -z ${local_checkout} ]] || label='local checkout'
+  if grep -q -- '-allow-any-path' "${AGENT_UNIT}" 2>/dev/null; then
+    host_paths="any host directory, mounted read-only (system/credential paths excluded)"
+  elif [[ -f ${AGENT_UNIT} ]]; then
+    host_paths="${CONTENT_ROOT} only (re-run with --host-paths any to widen)"
+  fi
 
   cat >&2 <<EOF
 
@@ -568,6 +599,7 @@ ${C_GREEN}${C_BOLD}Caddy Panel is running.${C_RESET} ${C_DIM}(${label})${C_RESET
   Panel:      http://127.0.0.1:${panel_port}  (loopback only)
   Username:   $(awk -F= '/^[[:space:]]*ADMIN_USERNAME[[:space:]]*=/ { v = $2 } END { print v ? v : "admin" }' .env)
   Directory:  ${INSTALL_DIR}
+  Host paths: ${host_paths}
   Logs:       cd ${INSTALL_DIR} && docker compose logs -f
   Upgrade:    re-run this installer
 

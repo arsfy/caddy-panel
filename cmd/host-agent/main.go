@@ -33,6 +33,8 @@ func run() error {
 		cfg.ExternalRoots = append(cfg.ExternalRoots, dir)
 		return nil
 	})
+	flag.BoolVar(&cfg.AllowAnyPath, "allow-any-path", false,
+		"allow browsing and mounting any host directory read-only (system, credential and panel directories excluded)")
 	flag.Func("compose-file", "Compose file, repeatable with the base file first", func(file string) error {
 		cfg.ComposeFiles = append(cfg.ComposeFiles, file)
 		return nil

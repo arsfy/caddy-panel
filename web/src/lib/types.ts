@@ -349,8 +349,12 @@ export type HostDirectory = {
 }
 
 export type HostDirectoryListing = {
-  roots: { path: string; managed: boolean }[]
+  /** `host` marks the whole-filesystem root ("/") enabled by the agent's -allow-any-path. */
+  roots: { path: string; managed: boolean; host?: boolean }[]
   names: string[]
+  /** Whether the listed directory itself may be selected (and why not). */
+  selectable?: boolean
+  reason?: string
 }
 
 export type ExportSource = "draft" | "active" | "revision"
