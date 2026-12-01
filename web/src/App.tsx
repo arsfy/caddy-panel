@@ -1,97 +1,90 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity,
   AlertTriangle,
   Boxes,
+  ChevronRight,
+  Command as CommandIcon,
   Globe,
+  LayoutDashboard,
   LogOut,
+  PanelLeft,
   Plus,
   RotateCcw,
   Search,
-  Server,
   Settings2,
-  Shield,
   UploadCloud,
 } from "lucide-react"
-import { api, setCSRFToken } from "@/lib/api"
-import type {
-  DraftOverview,
-  FileDetailResponse,
-  GlobalFileView,
-  HostDirectory,
-  RuntimeStatus,
-  SiteFileView,
-} from "@/lib/types"
+import { api, ApiClientError, setCSRFToken } from "@/lib/api"
+import { useDelayed, useHotkey, useInflight } from "@/lib/hooks"
+import type { DraftOverview, FileDetailResponse, GlobalFileView, RuntimeStatus, SiteFileView } from "@/lib/types"
+import { cn, modKey } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import {
   Badge,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
+  ConfirmDialog,
+  EmptyState,
+  Kbd,
+  ProgressBar,
+  Skeleton,
+  StatusDot,
+  TooltipProvider,
 } from "@/components/ui/primitives"
+import { ToastProvider, useToast } from "@/components/ui/toast"
+import { CommandPalette, type Command } from "@/components/CommandPalette"
 import { GlobalEditor } from "@/components/GlobalEditor"
-import { HostDirectoryPicker } from "@/components/HostDirectoryPicker"
+import { LoginScreen } from "@/components/LoginScreen"
+import { NewSiteDialog } from "@/components/NewSiteDialog"
+import { OverviewPage } from "@/components/OverviewPage"
 import { PluginBuilderPage } from "@/components/PluginBuilderPage"
 import { HistoryAndAuditPage, PublishDialog } from "@/components/PublishAndHistoryDialogs"
+import { BootSplash, Sidebar, StatusBar, type NavSection } from "@/components/Shell"
 import { SiteEditor } from "@/components/SiteEditor"
+import { SiteList } from "@/components/SiteList"
 
-type NavSection = "sites" | "global" | "plugins" | "history"
+const NAV_LABELS: Record<NavSection, string> = {
+  overview: "Overview",
+  sites: "Sites",
+  global: "Global & Snippets",
+  plugins: "Plugins & Builder",
+  history: "History & Audit",
+}
+
+const LS = {
+  nav: "cp.nav",
+  collapsed: "cp.sidebarCollapsed",
+  site: "cp.selectedSite",
+}
+
+function readLS(key: string, fallback: string) {
+  try {
+    return localStorage.getItem(key) ?? fallback
+  } catch {
+    return fallback
+  }
+}
+function writeLS(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* ignore */
+  }
+}
 
 export default function App() {
+  return (
+    <TooltipProvider delayDuration={300}>
+      <ToastProvider>
+        <Root />
+      </ToastProvider>
+    </TooltipProvider>
+  )
+}
+
+function Root() {
   const [authChecked, setAuthChecked] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
   const [username, setUsername] = useState("admin")
-  const [loginUser, setLoginUser] = useState("admin")
-  const [loginPass, setLoginPass] = useState("")
-  const [loginLoading, setLoginLoading] = useState(false)
-  const [loginError, setLoginError] = useState("")
-
-  const [nav, setNav] = useState<NavSection>("sites")
-  const [draft, setDraft] = useState<DraftOverview | null>(null)
-  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
-  const [siteFilter, setSiteFilter] = useState("")
-  const [selectedSitePath, setSelectedSitePath] = useState<string>("")
-  const [currentFile, setCurrentFile] = useState<FileDetailResponse | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [publishOpen, setPublishOpen] = useState(false)
-
-  // New / Duplicate Site Modal
-  const [newSiteOpen, setNewSiteOpen] = useState(false)
-  const [copySourcePath, setCopySourcePath] = useState<string>("")
-  const [newSiteName, setNewSiteName] = useState("")
-  const [newSiteAddrs, setNewSiteAddrs] = useState("")
-  const [newSiteMode, setNewSiteMode] = useState("proxy")
-  const [newSiteTarget, setNewSiteTarget] = useState("127.0.0.1:8080")
-  const [hostDirectory, setHostDirectory] = useState<(HostDirectory & { managed: boolean }) | null>(null)
-  const isFileSite = newSiteMode === "static" || newSiteMode === "spa"
-
-  // Toast message
-  const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null)
-
-  const notify = useCallback((text: string, isError = false) => {
-    setToast({ text, isError })
-    setTimeout(() => {
-      setToast((cur) => (cur?.text === text ? null : cur))
-    }, 4500)
-  }, [])
-
-  const loadWorkspace = useCallback(async () => {
-    try {
-      const [ov, rt] = await Promise.all([api.getDraft(), api.runtimeStatus()])
-      setDraft(ov)
-      setRuntime(rt)
-      if (!selectedSitePath && (ov.sites?.length ?? 0) > 0) {
-        setSelectedSitePath(ov.sites[0].path)
-      }
-      return ov
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to load workspace", true)
-      return null
-    }
-  }, [selectedSitePath, notify])
 
   useEffect(() => {
     api
@@ -107,113 +100,253 @@ export default function App() {
       .finally(() => setAuthChecked(true))
   }, [])
 
-  useEffect(() => {
-    if (authenticated) {
-      loadWorkspace()
-    }
-  }, [authenticated])
+  if (!authChecked) return <BootSplash />
 
-  // Load selected file when nav or selectedSitePath changes
-  useEffect(() => {
-    if (!authenticated) return
-    if (nav === "global") {
-      api
-        .getDraftFile("Caddyfile")
-        .then(setCurrentFile)
-        .catch((err) => notify(err.message, true))
-    } else if (nav === "sites" && selectedSitePath) {
-      api
-        .getDraftFile(selectedSitePath)
-        .then(setCurrentFile)
-        .catch((err) => notify(err.message, true))
-    }
-  }, [authenticated, nav, selectedSitePath])
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoginLoading(true)
-    setLoginError("")
-    try {
-      const res = await api.login(loginUser, loginPass)
-      setCSRFToken(res.csrfToken)
-      setUsername(res.username)
-      setAuthenticated(true)
-      setLoginPass("")
-    } catch (err) {
-      setLoginError(err instanceof Error ? err.message : "Sign-in failed")
-    } finally {
-      setLoginLoading(false)
-    }
+  if (!authenticated) {
+    return (
+      <LoginScreen
+        onAuthenticated={(u) => {
+          setUsername(u)
+          setAuthenticated(true)
+        }}
+      />
+    )
   }
 
-  const handleLogout = async () => {
-    await api.logout().catch(() => {})
-    setCSRFToken("")
-    setAuthenticated(false)
+  return (
+    <Workspace
+      username={username}
+      onSignedOut={() => {
+        setCSRFToken("")
+        setAuthenticated(false)
+      }}
+    />
+  )
+}
+
+function EditorSkeleton() {
+  return (
+    <div className="flex h-full flex-col animate-fade-in">
+      <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="h-7 w-7 rounded-md" />
+          <div className="space-y-1.5">
+            <Skeleton className="h-3 w-48" />
+            <Skeleton className="h-2 w-64" />
+          </div>
+        </div>
+        <div className="flex gap-1.5">
+          <Skeleton className="h-7 w-44" />
+          <Skeleton className="h-7 w-20" />
+          <Skeleton className="h-7 w-16" />
+        </div>
+      </div>
+      <div className="flex gap-3 border-b border-zinc-800 px-4 py-2">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-4 w-24" />
+      </div>
+      <div className="mx-auto w-full max-w-[1200px] space-y-3 p-4">
+        {[64, 200, 260].map((h, i) => (
+          <div key={i} className="overflow-hidden rounded-lg border border-zinc-800" style={{ opacity: 1 - i * 0.25 }}>
+            <div className="border-b border-zinc-800 bg-zinc-900/40 px-3 py-2">
+              <Skeleton className="h-3 w-36" />
+            </div>
+            <div className="space-y-2 p-3" style={{ height: h }}>
+              <Skeleton className="h-3 w-2/3" />
+              <Skeleton className="h-3 w-1/2" />
+              <Skeleton className="h-3 w-3/5" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Workspace({ username, onSignedOut }: { username: string; onSignedOut: () => void }) {
+  const { notify } = useToast()
+
+  const [nav, setNavState] = useState<NavSection>(() => {
+    const v = readLS(LS.nav, "overview") as NavSection
+    return v in NAV_LABELS ? v : "overview"
+  })
+  const [collapsed, setCollapsed] = useState(() => readLS(LS.collapsed, "0") === "1")
+  const [draft, setDraft] = useState<DraftOverview | null>(null)
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
+  const [online, setOnline] = useState(true)
+  const [workspaceLoading, setWorkspaceLoading] = useState(true)
+  const [selectedSitePath, setSelectedSitePath] = useState<string>(() => readLS(LS.site, ""))
+  const [currentFile, setCurrentFile] = useState<FileDetailResponse | null>(null)
+  const [fileError, setFileError] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [publishOpen, setPublishOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const [newSite, setNewSite] = useState<{ open: boolean; copySourcePath: string; initialName: string }>({
+    open: false,
+    copySourcePath: "",
+    initialName: "",
+  })
+
+  // Unsaved-changes guard
+  const [editorDirty, setEditorDirty] = useState(false)
+  const [pendingAction, setPendingAction] = useState<null | (() => void)>(null)
+
+  const inflight = useInflight()
+  const showTopProgress = useDelayed(inflight > 0, 120)
+
+  const selectedRef = useRef(selectedSitePath)
+  selectedRef.current = selectedSitePath
+
+  useEffect(() => writeLS(LS.nav, nav), [nav])
+  useEffect(() => writeLS(LS.collapsed, collapsed ? "1" : "0"), [collapsed])
+  useEffect(() => writeLS(LS.site, selectedSitePath), [selectedSitePath])
+
+  const handleAuthError = useCallback(
+    (err: unknown) => {
+      if (err instanceof ApiClientError && err.status === 401) {
+        notify("Session expired — please sign in again", true)
+        onSignedOut()
+        return true
+      }
+      return false
+    },
+    [notify, onSignedOut]
+  )
+
+  const guard = useCallback(
+    (action: () => void) => {
+      if (editorDirty) setPendingAction(() => action)
+      else action()
+    },
+    [editorDirty]
+  )
+
+  const setNav = useCallback((n: NavSection) => guard(() => setNavState(n)), [guard])
+
+  const openSite = useCallback(
+    (path: string) =>
+      guard(() => {
+        setNavState("sites")
+        setSelectedSitePath(path)
+      }),
+    [guard]
+  )
+
+  const loadWorkspace = useCallback(async () => {
+    try {
+      const [ov, rt] = await Promise.all([api.getDraft(), api.runtimeStatus()])
+      setDraft(ov)
+      setRuntime(rt)
+      setOnline(true)
+      const sites = ov.sites || []
+      if (sites.length > 0 && !sites.some((s) => s.path === selectedRef.current)) {
+        setSelectedSitePath(sites[0].path)
+      }
+      return ov
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        if (err instanceof TypeError) setOnline(false)
+        notify(err instanceof Error ? err.message : "Failed to load workspace", true)
+      }
+      return null
+    } finally {
+      setWorkspaceLoading(false)
+    }
+  }, [notify, handleAuthError])
+
+  useEffect(() => {
+    void loadWorkspace()
+  }, [loadWorkspace])
+
+  // Background runtime heartbeat for the status bar.
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.hidden) return
+      api
+        .runtimeStatus(true)
+        .then((rt) => {
+          setRuntime(rt)
+          setOnline(true)
+        })
+        .catch((err) => {
+          if (!handleAuthError(err)) setOnline(false)
+        })
+    }, 15000)
+    return () => clearInterval(t)
+  }, [handleAuthError])
+
+  // Load the file for the active editor; ignore out-of-order responses.
+  const reqId = useRef(0)
+  const targetPath = nav === "global" ? "Caddyfile" : nav === "sites" ? selectedSitePath : ""
+  useEffect(() => {
+    if (!targetPath) return
+    const id = ++reqId.current
+    setFileError("")
+    api
+      .getDraftFile(targetPath)
+      .then((f) => {
+        if (id === reqId.current) setCurrentFile(f)
+      })
+      .catch((err) => {
+        if (id !== reqId.current || handleAuthError(err)) return
+        setFileError(err.message)
+        notify(err.message, true)
+      })
+  }, [targetPath, notify, handleAuthError])
+
+  // Warn before closing the tab with unsaved edits.
+  useEffect(() => {
+    if (!editorDirty) return
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ""
+    }
+    window.addEventListener("beforeunload", h)
+    return () => window.removeEventListener("beforeunload", h)
+  }, [editorDirty])
+
+  const handleLogout = () =>
+    guard(async () => {
+      await api.logout().catch(() => {})
+      onSignedOut()
+    })
+
+  /* ---------------------------- draft mutations ---------------------------- */
+
+  const saveUpsert = async (
+    path: string,
+    upsert: { raw?: string; siteView?: SiteFileView; globalView?: GlobalFileView },
+    label: string
+  ) => {
+    if (!draft) return
+    setSaving(true)
+    try {
+      const ov = await api.saveDraft({
+        baseRevision: draft.baseRevision,
+        draftVersion: draft.draftVersion,
+        upserts: [{ path, ...upsert }],
+      })
+      setDraft(ov)
+      setCurrentFile(await api.getDraftFile(path))
+      notify(`Saved ${label} to draft v${ov.draftVersion}`)
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        notify(err instanceof Error ? err.message : "Save failed", true)
+        await loadWorkspace()
+      }
+    } finally {
+      setSaving(false)
+    }
   }
 
   const saveSiteView = async (siteView: SiteFileView) => {
-    if (!draft || !currentFile) return
-    setSaving(true)
-    try {
-      const ov = await api.saveDraft({
-        baseRevision: draft.baseRevision,
-        draftVersion: draft.draftVersion,
-        upserts: [{ path: currentFile.path, siteView }],
-      })
-      setDraft(ov)
-      const refreshed = await api.getDraftFile(currentFile.path)
-      setCurrentFile(refreshed)
-      notify(`Saved ${currentFile.path} to draft v${ov.draftVersion}`)
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Save failed", true)
-      await loadWorkspace()
-    } finally {
-      setSaving(false)
-    }
+    if (!currentFile) return
+    await saveUpsert(currentFile.path, { siteView }, currentFile.path)
   }
-
-  const saveGlobalView = async (globalView: GlobalFileView) => {
-    if (!draft) return
-    setSaving(true)
-    try {
-      const ov = await api.saveDraft({
-        baseRevision: draft.baseRevision,
-        draftVersion: draft.draftVersion,
-        upserts: [{ path: "Caddyfile", globalView }],
-      })
-      setDraft(ov)
-      const refreshed = await api.getDraftFile("Caddyfile")
-      setCurrentFile(refreshed)
-      notify(`Saved main Caddyfile to draft v${ov.draftVersion}`)
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Save failed", true)
-      await loadWorkspace()
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const saveRawFile = async (path: string, raw: string) => {
-    if (!draft) return
-    setSaving(true)
-    try {
-      const ov = await api.saveDraft({
-        baseRevision: draft.baseRevision,
-        draftVersion: draft.draftVersion,
-        upserts: [{ path, raw }],
-      })
-      setDraft(ov)
-      const refreshed = await api.getDraftFile(path)
-      setCurrentFile(refreshed)
-      notify(`Saved raw ${path} to draft v${ov.draftVersion}`)
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Save failed", true)
-      await loadWorkspace()
-    } finally {
-      setSaving(false)
-    }
-  }
+  const saveGlobalView = (globalView: GlobalFileView) => saveUpsert("Caddyfile", { globalView }, "main Caddyfile")
+  const saveRawFile = (path: string, raw: string) => saveUpsert(path, { raw }, `raw ${path}`)
 
   const deleteSiteFile = async (path: string) => {
     if (!draft) return
@@ -226,59 +359,23 @@ export default function App() {
       })
       setDraft(ov)
       const nextSite = ov.sites?.[0]?.path || ""
+      setEditorDirty(false)
       setSelectedSitePath(nextSite)
       if (!nextSite) setCurrentFile(null)
       notify(`Removed ${path} from draft`)
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to delete site", true)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleCreateOrCopySite = async () => {
-    if (!draft || !newSiteName.trim() || saving) return
-    setSaving(true)
-    try {
-      const addrs = newSiteAddrs
-        .split(/[,\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-      const created = await api.createSite({
-        baseRevision: draft.baseRevision,
-        draftVersion: draft.draftVersion,
-        fileName: newSiteName.trim(),
-        copyFromPath: copySourcePath || undefined,
-        addresses: addrs.length > 0 ? addrs : undefined,
-        mode: newSiteMode,
-        upstream: newSiteMode === "proxy" ? newSiteTarget : undefined,
-        rootPath: isFileSite && !hostDirectory ? newSiteTarget.trim() || undefined : undefined,
-        hostDirectory: isFileSite && !copySourcePath && hostDirectory
-          ? { root: hostDirectory.root, path: hostDirectory.path }
-          : undefined,
-        redirectTo: newSiteMode === "redirect" ? newSiteTarget : undefined,
-      })
-      setNewSiteOpen(false)
-      setNewSiteName("")
-      setNewSiteAddrs("")
-      setCopySourcePath("")
-      setHostDirectory(null)
-      await loadWorkspace()
-      setNav("sites")
-      setSelectedSitePath(created.path)
-      setCurrentFile(created)
-      notify(`Site ${created.path} created`)
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to create site", true)
+      if (!handleAuthError(err)) notify(err instanceof Error ? err.message : "Failed to delete site", true)
     } finally {
       setSaving(false)
     }
   }
 
   const handleResetDraft = async () => {
+    setResetting(true)
     try {
       const ov = await api.resetDraft()
       setDraft(ov)
+      setEditorDirty(false)
       if (nav === "global") {
         setCurrentFile(await api.getDraftFile("Caddyfile"))
       } else if (selectedSitePath) {
@@ -289,435 +386,277 @@ export default function App() {
         }
       }
       notify("Draft reset to active revision")
+      setResetConfirmOpen(false)
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Failed to reset draft", true)
+      if (!handleAuthError(err)) notify(err instanceof Error ? err.message : "Failed to reset draft", true)
+    } finally {
+      setResetting(false)
     }
   }
 
-  if (!authChecked) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-zinc-950 text-xs text-zinc-500">
-        Initializing control plane...
-      </div>
-    )
-  }
+  const openNewSite = useCallback(
+    () => guard(() => setNewSite({ open: true, copySourcePath: "", initialName: "" })),
+    [guard]
+  )
 
-  if (!authenticated) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
-        <div className="w-full max-w-sm space-y-6 rounded-lg border border-zinc-800/90 bg-zinc-950 p-6 shadow-2xl">
-          <div className="space-y-1.5">
-            <h1 className="text-lg font-semibold text-zinc-100">Caddy Control Panel</h1>
-            <p className="text-xs text-zinc-400">
-              This is the Description Text
-            </p>
-          </div>
+  /* -------------------------------- hotkeys -------------------------------- */
 
-          <form onSubmit={handleLogin} className="space-y-3.5">
-            <div>
-              <label className="mb-1 block text-xs text-zinc-300">Admin Username</label>
-              <Input
-                value={loginUser}
-                onChange={(e) => setLoginUser(e.target.value)}
-                autoComplete="username"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-zinc-300">Admin Password</label>
-              <Input
-                type="password"
-                value={loginPass}
-                onChange={(e) => setLoginPass(e.target.value)}
-                placeholder="Enter admin password"
-                autoComplete="current-password"
-              />
-            </div>
-            {loginError && (
-              <div className="rounded border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                {loginError}
-              </div>
-            )}
-            <Button type="submit" className="w-full" disabled={loginLoading}>
-              {loginLoading ? "Verifying..." : "Sign In"}
-            </Button>
-          </form>
-        </div>
-      </div>
-    )
-  }
+  useHotkey("mod+k", () => setPaletteOpen((o) => !o))
+  useHotkey("[", () => setCollapsed((c) => !c))
 
-  const filteredSites = (draft?.sites || []).filter((s) => {
-    const q = siteFilter.trim().toLowerCase()
-    if (!q) return true
-    return (
-      s.name.toLowerCase().includes(q) ||
-      (s.addresses || []).some((a) => a.toLowerCase().includes(q))
-    )
-  })
+  /* ---------------------------- command palette ---------------------------- */
+
+  const commands = useMemo<Command[]>(() => {
+    const list: Command[] = [
+      { id: "nav-overview", group: "Navigate", label: "Overview", icon: LayoutDashboard, run: () => setNav("overview") },
+      { id: "nav-sites", group: "Navigate", label: "Sites", icon: Globe, run: () => setNav("sites") },
+      { id: "nav-global", group: "Navigate", label: "Global & Snippets", hint: "Caddyfile", icon: Settings2, run: () => setNav("global") },
+      { id: "nav-plugins", group: "Navigate", label: "Plugins & Builder", icon: Boxes, run: () => setNav("plugins") },
+      { id: "nav-history", group: "Navigate", label: "History & Audit", icon: Activity, run: () => setNav("history") },
+      { id: "act-publish", group: "Actions", label: "Validate & publish draft", icon: UploadCloud, keywords: "deploy release", run: () => setPublishOpen(true) },
+      { id: "act-new", group: "Actions", label: "Create new site", icon: Plus, keywords: "add", run: openNewSite },
+      { id: "act-sidebar", group: "Actions", label: collapsed ? "Expand sidebar" : "Collapse sidebar", icon: PanelLeft, run: () => setCollapsed((c) => !c) },
+    ]
+    if (draft?.hasUnpublishedChanges) {
+      list.push({ id: "act-reset", group: "Actions", label: "Reset draft to active revision", icon: RotateCcw, keywords: "discard", run: () => setResetConfirmOpen(true) })
+    }
+    list.push({ id: "act-logout", group: "Actions", label: "Sign out", icon: LogOut, run: handleLogout })
+    for (const s of draft?.sites || []) {
+      list.push({
+        id: `site-${s.path}`,
+        group: "Sites",
+        label: s.name,
+        hint: (s.addresses || []).slice(0, 2).join(", "),
+        keywords: `${s.path} ${(s.addresses || []).join(" ")}`,
+        icon: Globe,
+        run: () => openSite(s.path),
+      })
+    }
+    return list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, collapsed, setNav, openSite, openNewSite])
+
+  /* --------------------------------- render -------------------------------- */
+
+  const pendingCount =
+    (draft?.sites || []).filter((s) => s.modified || s.isNew).length +
+    (draft?.deletedPaths?.length || 0) +
+    (draft?.mainModified ? 1 : 0)
+
+  const fileReady = !!currentFile && currentFile.path === targetPath
+  const sv = runtime?.supervisor
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
-      {/* Top Operational Bar */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800/90 bg-zinc-950 px-4">
-        <div className="flex items-center gap-5">
-          <div className="flex items-center gap-2">
-            <Server className="h-4 w-4 text-emerald-400" />
-            <span className="text-sm font-semibold tracking-tight">Caddy Control Plane</span>
-          </div>
+      {/* Global request progress */}
+      <ProgressBar active={showTopProgress} className="fixed inset-x-0 top-0 z-[80]" />
 
-          <nav className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setNav("sites")}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                nav === "sites"
-                  ? "bg-zinc-800 text-zinc-100"
-                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
-              }`}
-            >
-              <Globe className="h-3.5 w-3.5" />
-              Sites ({draft?.sites?.length || 0})
-            </button>
-            <button
-              type="button"
-              onClick={() => setNav("global")}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                nav === "global"
-                  ? "bg-zinc-800 text-zinc-100"
-                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
-              }`}
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-              Global & Snippets
-              {draft?.mainModified && (
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar
+          nav={nav}
+          onNav={setNav}
+          collapsed={collapsed}
+          onToggleCollapsed={() => setCollapsed((c) => !c)}
+          draft={draft}
+          username={username}
+          onLogout={handleLogout}
+        />
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Top bar */}
+          <header className="flex h-11 shrink-0 items-center gap-3 border-b border-zinc-800 bg-zinc-950 px-3">
+            <nav className="flex min-w-0 items-center gap-1.5 text-[12px]" aria-label="Breadcrumb">
+              <span className="text-zinc-500">Control plane</span>
+              <ChevronRight className="h-3 w-3 shrink-0 text-zinc-700" />
+              <span className={cn(nav === "sites" && selectedSitePath ? "text-zinc-400" : "font-medium text-zinc-100")}>
+                {NAV_LABELS[nav]}
+              </span>
+              {nav === "sites" && selectedSitePath && (
+                <>
+                  <ChevronRight className="h-3 w-3 shrink-0 text-zinc-700" />
+                  <span className="truncate font-mono font-medium text-zinc-100">{selectedSitePath}</span>
+                </>
               )}
-            </button>
+              {editorDirty && <Badge variant="amber">unsaved</Badge>}
+            </nav>
+
             <button
               type="button"
-              onClick={() => setNav("plugins")}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                nav === "plugins"
-                  ? "bg-zinc-800 text-zinc-100"
-                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
-              }`}
+              onClick={() => setPaletteOpen(true)}
+              className="ml-auto hidden h-7 w-56 items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/50 px-2 text-[11.5px] text-zinc-500 transition-colors hover:border-zinc-700 hover:text-zinc-300 md:flex cursor-pointer"
             >
-              <Boxes className="h-3.5 w-3.5" />
-              Plugins & Builder
+              <Search className="h-3.5 w-3.5" />
+              Search sites & actions…
+              <span className="ml-auto flex items-center gap-0.5">
+                <Kbd>{modKey === "⌘" ? <CommandIcon className="h-2.5 w-2.5" /> : "Ctrl"}</Kbd>
+                <Kbd>K</Kbd>
+              </span>
             </button>
-            <button
-              type="button"
-              onClick={() => setNav("history")}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                nav === "history"
-                  ? "bg-zinc-800 text-zinc-100"
-                  : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
-              }`}
-            >
-              <Activity className="h-3.5 w-3.5" />
-              History & Audit
-            </button>
-          </nav>
-        </div>
 
-        <div className="flex items-center gap-2.5">
-          <div className="hidden items-center gap-2 text-xs text-zinc-400 xl:flex">
-            <Badge variant={runtime?.supervisor?.running ? "emerald" : "zinc"}>
-              {runtime?.supervisor?.caddyVersion || runtime?.activeBinary?.caddyVersion || "Caddy"}
-            </Badge>
-            <span className="font-mono text-[11px]">
-              Active #{draft?.activeRevision ?? 1} · Draft v{draft?.draftVersion ?? 1}
-            </span>
-          </div>
+            <div className="flex items-center gap-1.5 md:ml-0 ml-auto">
+              <div className="hidden items-center gap-1.5 rounded-md border border-zinc-800 px-2 py-1 text-[11px] lg:flex">
+                <StatusDot tone={sv?.running ? "emerald" : runtime ? "red" : "zinc"} pulse={sv?.running} />
+                <span className="font-mono text-zinc-300">
+                  {sv?.caddyVersion || runtime?.activeBinary?.caddyVersion || "Caddy"}
+                </span>
+                <span className="text-zinc-700">|</span>
+                <span className="font-mono text-zinc-500">#{draft?.activeRevision ?? "—"}</span>
+              </div>
 
-          {draft?.hasUnpublishedChanges && (
-            <Button variant="ghost" size="sm" onClick={handleResetDraft} title="Discard unpublished changes">
-              <RotateCcw className="h-3.5 w-3.5" /> Reset Draft
-            </Button>
+              {draft?.hasUnpublishedChanges && (
+                <Button variant="ghost" size="sm" onClick={() => setResetConfirmOpen(true)} title="Discard unpublished changes">
+                  <RotateCcw /> Reset
+                </Button>
+              )}
+
+              <Button size="sm" onClick={() => setPublishOpen(true)} disabled={!draft}>
+                <UploadCloud />
+                Publish
+                {pendingCount > 0 && (
+                  <span className="ml-0.5 min-w-4 rounded bg-zinc-950/25 px-1 text-[10px] font-bold tabular">
+                    {pendingCount}
+                  </span>
+                )}
+              </Button>
+            </div>
+          </header>
+
+          {/* Stale draft conflict */}
+          {draft?.isStale && (
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-red-500/25 bg-red-500/[0.08] px-4 py-1.5 text-[11.5px] text-red-200 animate-fade-in">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-400" />
+                <span>
+                  <b>Conflict:</b> draft is based on revision #{draft.baseRevision} but #{draft.activeRevision} is active.
+                  Publishing is blocked to prevent overwriting live changes.
+                </span>
+              </div>
+              <Button variant="secondary" size="xs" loading={resetting} onClick={handleResetDraft}>
+                Sync draft to #{draft.activeRevision}
+              </Button>
+            </div>
           )}
 
-          <Button size="sm" onClick={() => setPublishOpen(true)}>
-            <UploadCloud className="h-3.5 w-3.5" />
-            Validate & Publish
-            {draft?.hasUnpublishedChanges && (
-              <span className="ml-0.5 rounded bg-zinc-950/30 px-1 text-[10px]">Pending</span>
-            )}
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleLogout}
-            title={`Sign out (${username})`}
-          >
-            <LogOut className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </header>
-
-      {/* Stale Draft Conflict Banner */}
-      {draft?.isStale && (
-        <div className="flex items-center justify-between border-b border-red-500/30 bg-red-500/15 px-4 py-2 text-xs text-red-200">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-red-400" />
-            <span>
-              Conflict detected: Current draft is based on revision #{draft.baseRevision}, while the active revision has advanced to #{draft.activeRevision}. Publishing a stale draft is blocked to prevent overwriting live changes.
-            </span>
-          </div>
-          <Button variant="secondary" size="sm" onClick={handleResetDraft}>
-            Sync Draft to Revision #{draft.activeRevision}
-          </Button>
-        </div>
-      )}
-
-      {/* Toast */}
-      {toast && (
-        <div
-          className={`fixed bottom-4 right-4 z-50 rounded-md border px-4 py-2.5 text-xs shadow-xl ${
-            toast.isError
-              ? "border-red-500/40 bg-zinc-950 text-red-300"
-              : "border-emerald-500/40 bg-zinc-950 text-emerald-300"
-          }`}
-        >
-          {toast.text}
-        </div>
-      )}
-
-      {/* Main Workspace */}
-      <div className="flex min-h-0 flex-1">
-        {nav === "sites" && (
-          <>
-            {/* Left Sidebar: 22 Sites List */}
-            <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-800/90 bg-zinc-950">
-              <div className="space-y-2 border-b border-zinc-800/80 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-300">
-                    Site Files ({filteredSites.length})
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setCopySourcePath("")
-                      setNewSiteName("")
-                      setNewSiteAddrs("")
-                      setHostDirectory(null)
-                      setNewSiteOpen(true)
-                    }}
-                  >
-                    <Plus className="h-3.5 w-3.5" /> New Site
-                  </Button>
-                </div>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
-                  <Input
-                    className="h-7 pl-7 text-xs"
-                    placeholder="Filter by domain or filename..."
-                    value={siteFilter}
-                    onChange={(e) => setSiteFilter(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="flex-1 divide-y divide-zinc-900 overflow-y-auto">
-                {filteredSites.map((s) => {
-                  const active = selectedSitePath === s.path
-                  return (
-                    <button
-                      key={s.path}
-                      type="button"
-                      onClick={() => setSelectedSitePath(s.path)}
-                      className={`w-full px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                        active ? "bg-zinc-900" : "hover:bg-zinc-900/50"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span
-                          className={`truncate font-mono text-xs font-medium ${
-                            s.disabled
-                              ? "text-zinc-500 line-through"
-                              : active
-                                ? "text-emerald-400"
-                                : "text-zinc-200"
-                          }`}
-                        >
-                          {s.name}
-                        </span>
-                        <div className="flex shrink-0 items-center gap-1">
-                          {s.blockCount > 1 && (
-                            <Badge variant="zinc">{s.blockCount} blocks</Badge>
-                          )}
-                          {s.disabled && <Badge variant="amber">Disabled</Badge>}
-                          {s.modified && (
-                            <span
-                              className="h-2 w-2 rounded-full bg-amber-400"
-                              title="Draft modified"
-                            />
-                          )}
-                        </div>
-                      </div>
-                      <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
-                        {(s.addresses || []).slice(0, 2).join(", ")}
-                        {(s.addresses?.length ?? 0) > 2 ? ` +${s.addresses.length - 2}` : ""}
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            </aside>
-
-            {/* Right Main Site Editor */}
-            <main className="min-w-0 flex-1 bg-zinc-950/30">
-              {currentFile && currentFile.kind === "site" ? (
-                <SiteEditor
-                  file={currentFile}
-                  saving={saving}
-                  onSaveSiteView={saveSiteView}
-                  onSaveRaw={(raw) => saveRawFile(currentFile.path, raw)}
-                  onDeleteSite={() => deleteSiteFile(currentFile.path)}
-                  onDuplicateSite={() => {
-                    setCopySourcePath(currentFile.path)
-                    setNewSiteName(
-                      currentFile.path.replace(/^sites\//, "").replace(/\.caddy$/, "-copy")
-                    )
-                    setNewSiteAddrs("")
-                    setNewSiteOpen(true)
-                  }}
-                  onNotify={notify}
+          {/* Main */}
+          <div className="flex min-h-0 flex-1">
+            {nav === "overview" && (
+              <main className="min-w-0 flex-1">
+                <OverviewPage
+                  draft={draft}
+                  runtime={runtime}
+                  onOpenSite={openSite}
+                  onOpenGlobal={() => setNav("global")}
+                  onNavigate={setNav}
+                  onPublish={() => setPublishOpen(true)}
                 />
-              ) : (
-                <div className="flex h-full items-center justify-center text-xs text-zinc-500">
-                  Select a site file from the sidebar to edit
-                </div>
-              )}
-            </main>
-          </>
-        )}
-
-        {nav === "global" && (
-          <main className="min-w-0 flex-1">
-            {currentFile && currentFile.kind === "main" ? (
-              <GlobalEditor
-                file={currentFile}
-                saving={saving}
-                onSaveGlobalView={saveGlobalView}
-                onSaveRaw={(raw) => saveRawFile("Caddyfile", raw)}
-                onNotify={notify}
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs text-zinc-500">
-                Loading main Caddyfile...
-              </div>
+              </main>
             )}
-          </main>
-        )}
 
-        {nav === "plugins" && (
-          <main className="min-w-0 flex-1">
-            <PluginBuilderPage
-              onNotify={notify}
-              onRuntimeChanged={() => loadWorkspace()}
-            />
-          </main>
-        )}
-
-        {nav === "history" && (
-          <main className="min-w-0 flex-1">
-            <HistoryAndAuditPage
-              onRolledBack={() => loadWorkspace()}
-              onNotify={notify}
-            />
-          </main>
-        )}
-      </div>
-
-      {/* Create / Duplicate Site Dialog */}
-      <Dialog open={newSiteOpen} onOpenChange={setNewSiteOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{copySourcePath ? `Duplicate Site (${copySourcePath})` : "Create Site"}</DialogTitle>
-            <DialogDescription>
-              New site files are saved under sites/*.caddy in the draft and automatically included via import sites/*.caddy in the main Caddyfile.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-2 text-xs">
-            <div>
-              <label className="mb-1 block text-zinc-300">Site Filename</label>
-              <Input
-                className="font-mono"
-                placeholder="e.g. app.noy.asia (.caddy appended automatically)"
-                value={newSiteName}
-                onChange={(e) => setNewSiteName(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-zinc-300">
-                Site Addresses (comma- or space-separated, optional)
-              </label>
-              <Input
-                className="font-mono"
-                placeholder="app.noy.asia, http://app.noy.asia"
-                value={newSiteAddrs}
-                onChange={(e) => setNewSiteAddrs(e.target.value)}
-              />
-            </div>
-            {!copySourcePath && (
+            {nav === "sites" && (
               <>
-                <div>
-                  <label className="mb-1 block text-zinc-300">Initial Template</label>
-                  <select
-                    value={newSiteMode}
-                    onChange={(e) => {
-                      const m = e.target.value
-                      setNewSiteMode(m)
-                      setHostDirectory(null)
-                      if (m === "proxy") setNewSiteTarget("127.0.0.1:8080")
-                      else if (m === "redirect") setNewSiteTarget("https://noy.asia")
-                      else setNewSiteTarget("")
-                    }}
-                    className="h-8 w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-100"
-                  >
-                    <option value="proxy">Reverse Proxy (bt_proxy)</option>
-                    <option value="static">Static File Directory (root + fs)</option>
-                    <option value="spa">Single-Page Application (SPA try_files fallback)</option>
-                    <option value="redirect">HTTP Redirect (redir)</option>
-                  </select>
-                </div>
-                {!hostDirectory && (
-                  <div>
-                    <label className="mb-1 block text-zinc-300">
-                      {newSiteMode === "proxy"
-                        ? "Upstream Address"
-                        : newSiteMode === "redirect"
-                          ? "Redirect Target URL"
-                          : "Site Root Path in Caddy Container"}
-                    </label>
-                    <Input
-                      className="font-mono"
-                      placeholder={isFileSite ? "Leave blank to use /srv/sites/<site-name>" : undefined}
-                      value={newSiteTarget}
-                      onChange={(e) => setNewSiteTarget(e.target.value)}
+                <SiteList
+                  sites={draft?.sites || []}
+                  deletedPaths={draft?.deletedPaths || []}
+                  loading={workspaceLoading}
+                  selectedPath={selectedSitePath}
+                  onSelect={(p) => p !== selectedSitePath && openSite(p)}
+                  onNew={openNewSite}
+                />
+                <main className="min-w-0 flex-1">
+                  {!selectedSitePath && !workspaceLoading ? (
+                    <EmptyState
+                      icon={Globe}
+                      title="No site selected"
+                      description="Select a site file from the list, or create a new one."
+                      action={
+                        <Button size="sm" onClick={openNewSite}>
+                          <Plus /> New site
+                        </Button>
+                      }
+                      className="h-full"
                     />
-                  </div>
-                )}
-                {isFileSite && (
-                  <HostDirectoryPicker selected={hostDirectory} onSelect={setHostDirectory} />
-                )}
+                  ) : fileError && !fileReady ? (
+                    <EmptyState icon={AlertTriangle} title="Failed to load file" description={fileError} className="h-full" />
+                  ) : fileReady && currentFile.kind === "site" ? (
+                    <SiteEditor
+                      key={currentFile.path}
+                      file={currentFile}
+                      saving={saving}
+                      onSaveSiteView={saveSiteView}
+                      onSaveRaw={(raw) => saveRawFile(currentFile.path, raw)}
+                      onDeleteSite={() => deleteSiteFile(currentFile.path)}
+                      onDuplicateSite={() =>
+                        guard(() =>
+                          setNewSite({
+                            open: true,
+                            copySourcePath: currentFile.path,
+                            initialName: currentFile.path.replace(/^sites\//, "").replace(/\.caddy$/, "-copy"),
+                          })
+                        )
+                      }
+                      onNotify={notify}
+                      onDirtyChange={setEditorDirty}
+                    />
+                  ) : (
+                    <EditorSkeleton />
+                  )}
+                </main>
               </>
             )}
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" disabled={saving} onClick={() => setNewSiteOpen(false)}>
-              Cancel
-            </Button>
-            <Button disabled={saving || !newSiteName.trim()} onClick={handleCreateOrCopySite}>
-              {saving ? "Creating..." : "Create Site"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
 
-      {/* Publish & Validate Dialog */}
+            {nav === "global" && (
+              <main className="min-w-0 flex-1">
+                {fileError && !fileReady ? (
+                  <EmptyState icon={AlertTriangle} title="Failed to load Caddyfile" description={fileError} className="h-full" />
+                ) : fileReady && currentFile.kind === "main" ? (
+                  <GlobalEditor
+                    file={currentFile}
+                    saving={saving}
+                    onSaveGlobalView={saveGlobalView}
+                    onSaveRaw={(raw) => saveRawFile("Caddyfile", raw)}
+                    onNotify={notify}
+                    onDirtyChange={setEditorDirty}
+                  />
+                ) : (
+                  <EditorSkeleton />
+                )}
+              </main>
+            )}
+
+            {nav === "plugins" && (
+              <main className="min-w-0 flex-1">
+                <PluginBuilderPage onNotify={notify} onRuntimeChanged={() => loadWorkspace()} />
+              </main>
+            )}
+
+            {nav === "history" && (
+              <main className="min-w-0 flex-1">
+                <HistoryAndAuditPage onRolledBack={() => loadWorkspace()} onNotify={notify} />
+              </main>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <StatusBar runtime={runtime} draft={draft} online={online} />
+
+      {/* Dialogs */}
+      <NewSiteDialog
+        open={newSite.open}
+        onOpenChange={(open) => setNewSite((s) => ({ ...s, open }))}
+        copySourcePath={newSite.copySourcePath}
+        initialName={newSite.initialName}
+        draft={draft}
+        onNotify={notify}
+        onCreated={async (created) => {
+          await loadWorkspace()
+          setEditorDirty(false)
+          setNavState("sites")
+          setSelectedSitePath(created.path)
+          setCurrentFile(created)
+        }}
+      />
+
       <PublishDialog
         open={publishOpen}
         onOpenChange={setPublishOpen}
@@ -726,19 +665,46 @@ export default function App() {
           const ov = await loadWorkspace()
           if (nav === "global") {
             setCurrentFile(await api.getDraftFile("Caddyfile"))
-          } else if (selectedSitePath && ov) {
+          } else if (nav === "sites" && selectedSitePath && ov) {
             setCurrentFile(await api.getDraftFile(selectedSitePath))
           }
         }}
         onJumpToFile={(path) => {
-          if (path === "Caddyfile") {
-            setNav("global")
-          } else {
-            setNav("sites")
-            setSelectedSitePath(path)
-          }
+          if (path === "Caddyfile") setNav("global")
+          else openSite(path)
         }}
         onNotify={notify}
+      />
+
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
+
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        onOpenChange={setResetConfirmOpen}
+        icon={RotateCcw}
+        tone="red"
+        title="Reset draft to active revision?"
+        description={`All ${pendingCount} unpublished change(s) in the draft will be discarded. This cannot be undone.`}
+        confirmLabel="Discard draft changes"
+        loading={resetting}
+        onConfirm={handleResetDraft}
+      />
+
+      <ConfirmDialog
+        open={pendingAction !== null}
+        onOpenChange={(o) => !o && setPendingAction(null)}
+        icon={AlertTriangle}
+        tone="amber"
+        title="Discard unsaved changes?"
+        description="You have edits in the current editor that haven't been saved to the draft. Leaving will discard them."
+        confirmLabel="Discard & continue"
+        cancelLabel="Keep editing"
+        onConfirm={() => {
+          const action = pendingAction
+          setPendingAction(null)
+          setEditorDirty(false)
+          action?.()
+        }}
       />
     </div>
   )

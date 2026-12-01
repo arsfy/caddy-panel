@@ -40,7 +40,41 @@ export class ApiClientError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+// Global in-flight request tracking (drives the top progress bar).
+let inflight = 0
+const inflightListeners = new Set<() => void>()
+
+function setInflight(delta: number) {
+  inflight = Math.max(0, inflight + delta)
+  inflightListeners.forEach((fn) => fn())
+}
+
+export function subscribeInflight(fn: () => void) {
+  inflightListeners.add(fn)
+  return () => {
+    inflightListeners.delete(fn)
+  }
+}
+
+export function getInflight() {
+  return inflight
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  opts: { silent?: boolean } = {}
+): Promise<T> {
+  if (opts.silent) return doRequest<T>(path, init)
+  setInflight(1)
+  try {
+    return await doRequest<T>(path, init)
+  } finally {
+    setInflight(-1)
+  }
+}
+
+async function doRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers || {})
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json")
@@ -220,11 +254,11 @@ export const api = {
   listTasks: () =>
     request<{ tasks: AsyncTaskItem[] }>("/tasks"),
 
-  getTask: (taskId: string) =>
-    request<AsyncTaskItem>(`/tasks/${encodeURIComponent(taskId)}`),
+  getTask: (taskId: string, silent = false) =>
+    request<AsyncTaskItem>(`/tasks/${encodeURIComponent(taskId)}`, {}, { silent }),
 
-  runtimeStatus: () =>
-    request<RuntimeStatus>("/runtime/status"),
+  runtimeStatus: (silent = false) =>
+    request<RuntimeStatus>("/runtime/status", {}, { silent }),
 
   listAuditLogs: () =>
     request<{ logs: AuditLogItem[] }>("/audit-logs"),

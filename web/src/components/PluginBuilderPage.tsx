@@ -1,16 +1,21 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
-  AlertTriangle,
+  Boxes,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  Copy,
   Cpu,
   Hammer,
-  Loader2,
+  Package,
   Plus,
   RefreshCw,
   Search,
   ShieldCheck,
   Terminal,
   Trash2,
+  WifiOff,
+  X,
 } from "lucide-react"
 import { api } from "@/lib/api"
 import type {
@@ -20,22 +25,66 @@ import type {
   PluginPackage,
   PluginSearchResult,
 } from "@/lib/types"
-import { formatBytes, formatTime } from "@/lib/utils"
+import { cn, formatBytes, formatRelative, formatTime } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Field, Input } from "@/components/ui/input"
 import {
   Badge,
+  Callout,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
+  EmptyState,
+  LoadingState,
+  Panel,
+  ProgressBar,
+  SkeletonRows,
+  StatusDot,
+  Tooltip,
 } from "@/components/ui/primitives"
 
 const REQUIRED_DEFAULTS = [
   { packagePath: "github.com/fvbommel/caddy-combine-ip-ranges", version: "" },
   { packagePath: "github.com/WeidiDeng/caddy-cloudflare-ip", version: "" },
 ]
+
+const RUNNING = (t?: AsyncTaskItem | null) => !!t && (t.status === "pending" || t.status === "running")
+
+function taskVariant(status: AsyncTaskItem["status"]) {
+  if (status === "succeeded") return "emerald"
+  if (status === "running" || status === "pending") return "amber"
+  return "red"
+}
+
+function parsePlugins(json: string): { packagePath: string; version?: string }[] {
+  try {
+    return JSON.parse(json || "[]") || []
+  } catch {
+    return []
+  }
+}
+
+function Elapsed({ from, to }: { from?: string | null; to?: string | null }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (to) return
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [to])
+  if (!from) return null
+  const start = new Date(from).getTime()
+  const end = to ? new Date(to).getTime() : Date.now()
+  const s = Math.max(0, Math.round((end - start) / 1000))
+  return (
+    <span className="font-mono tabular">
+      {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+    </span>
+  )
+}
 
 export function PluginBuilderPage({
   onNotify,
@@ -49,17 +98,19 @@ export function PluginBuilderPage({
   const [searchResult, setSearchResult] = useState<PluginSearchResult | null>(null)
 
   const [caddyVersion, setCaddyVersion] = useState("v2.11.4")
-  const [selectedPlugins, setSelectedPlugins] = useState<
-    { packagePath: string; version: string }[]
-  >(REQUIRED_DEFAULTS)
+  const [selectedPlugins, setSelectedPlugins] = useState<{ packagePath: string; version: string }[]>(REQUIRED_DEFAULTS)
   const [manualPkg, setManualPkg] = useState("")
+  const [submitting, setSubmitting] = useState(false)
 
-  const [binaries, setBinaries] = useState<CaddyBinaryItem[]>([])
+  const [binaries, setBinaries] = useState<CaddyBinaryItem[] | null>(null)
+  const [binariesLoading, setBinariesLoading] = useState(false)
   const [activeTask, setActiveTask] = useState<AsyncTaskItem | null>(null)
+  const [consoleOpen, setConsoleOpen] = useState(true)
+  const logRef = useRef<HTMLPreElement>(null)
 
-  // Switch validation & confirmation modal
   const [switchCandidate, setSwitchCandidate] = useState<CaddyBinaryItem | null>(null)
   const [validatingCandidate, setValidatingCandidate] = useState(false)
+  const [switching, setSwitching] = useState(false)
   const [candidateCheck, setCandidateCheck] = useState<{
     ok: boolean
     diagnostics?: Diagnostic[]
@@ -70,8 +121,7 @@ export function PluginBuilderPage({
   const loadRegistry = async (q: string, refresh = false) => {
     setSearching(true)
     try {
-      const res = await api.searchPlugins(q, refresh)
-      setSearchResult(res)
+      setSearchResult(await api.searchPlugins(q, refresh))
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Failed to load plugin registry", true)
     } finally {
@@ -80,30 +130,52 @@ export function PluginBuilderPage({
   }
 
   const loadBinaries = async () => {
+    setBinariesLoading(true)
     try {
       const res = await api.listBinaries()
       setBinaries(res.binaries || [])
     } catch {
-      // ignore
+      setBinaries((b) => b ?? [])
+    } finally {
+      setBinariesLoading(false)
     }
   }
 
   useEffect(() => {
-    loadRegistry("", false)
-    loadBinaries()
+    void loadRegistry("", false)
+    void loadBinaries()
+    // Resume tracking an in-progress build/switch task, if any.
+    api
+      .listTasks()
+      .then((res) => {
+        const running = (res.tasks || []).find((t) => RUNNING(t))
+        if (running) setActiveTask(running)
+      })
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Debounced search-as-you-type
+  const firstRun = useRef(true)
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false
+      return
+    }
+    const t = setTimeout(() => void loadRegistry(query, false), 350)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query])
 
   // Poll running build/switch task
   useEffect(() => {
-    if (!activeTask) return
-    if (activeTask.status !== "pending" && activeTask.status !== "running") return
-
+    if (!activeTask || !RUNNING(activeTask)) return
     const timer = setInterval(async () => {
       try {
-        const updated = await api.getTask(activeTask.taskId)
+        const updated = await api.getTask(activeTask.taskId, true)
         setActiveTask(updated)
-        if (updated.status !== "pending" && updated.status !== "running") {
-          loadBinaries()
+        if (!RUNNING(updated)) {
+          void loadBinaries()
           onRuntimeChanged()
           if (updated.status === "succeeded") {
             onNotify(
@@ -119,20 +191,35 @@ export function PluginBuilderPage({
         // ignore transient poll errors
       }
     }, 1000)
-
     return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTask?.taskId, activeTask?.status])
 
-  const toggleSelectPlugin = (pkgPath: string, defaultVer = "") => {
-    const exists = selectedPlugins.some((p) => p.packagePath === pkgPath)
-    if (exists) {
-      setSelectedPlugins(selectedPlugins.filter((p) => p.packagePath !== pkgPath))
-    } else {
-      setSelectedPlugins([...selectedPlugins, { packagePath: pkgPath, version: defaultVer }])
+  // Auto-scroll the console to the newest log line
+  useEffect(() => {
+    const el = logRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [activeTask?.logText])
+
+  const toggleSelectPlugin = (pkgPath: string) => {
+    setSelectedPlugins((cur) =>
+      cur.some((p) => p.packagePath === pkgPath)
+        ? cur.filter((p) => p.packagePath !== pkgPath)
+        : [...cur, { packagePath: pkgPath, version: "" }]
+    )
+  }
+
+  const addManual = () => {
+    const trimmed = manualPkg.trim()
+    if (!trimmed) return
+    if (!selectedPlugins.some((p) => p.packagePath === trimmed)) {
+      setSelectedPlugins([...selectedPlugins, { packagePath: trimmed, version: "" }])
     }
+    setManualPkg("")
   }
 
   const handleStartBuild = async () => {
+    setSubmitting(true)
     try {
       const task = await api.startBuild({
         caddyVersion,
@@ -142,9 +229,12 @@ export function PluginBuilderPage({
         })),
       })
       setActiveTask(task)
+      setConsoleOpen(true)
       onNotify(`Build job submitted (${task.taskId})`)
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Failed to start build", true)
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -153,8 +243,7 @@ export function PluginBuilderPage({
     setCandidateCheck(null)
     setValidatingCandidate(true)
     try {
-      const res = await api.validateBinary(bin.binaryId)
-      setCandidateCheck(res)
+      setCandidateCheck(await api.validateBinary(bin.binaryId))
     } catch (err) {
       setCandidateCheck({
         ok: false,
@@ -167,415 +256,490 @@ export function PluginBuilderPage({
 
   const confirmSwitchBinary = async () => {
     if (!switchCandidate) return
+    setSwitching(true)
     try {
       const task = await api.switchBinary(switchCandidate.binaryId, true)
       setSwitchCandidate(null)
       setActiveTask(task)
+      setConsoleOpen(true)
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Failed to initiate binary switch", true)
+    } finally {
+      setSwitching(false)
     }
   }
 
+  const packages = searchResult?.packages || []
+  const selectedSet = useMemo(() => new Set(selectedPlugins.map((p) => p.packagePath)), [selectedPlugins])
+  const taskRunning = RUNNING(activeTask)
+
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <div className="mx-auto max-w-6xl space-y-8">
-        {/* Section 1: Builder & Official Registry Search */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Registry Search Column */}
-          <div className="space-y-3 lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-zinc-100">
-                  Official Caddy Plugin Registry (/api/packages)
-                </h2>
-                <p className="text-xs text-zinc-400">
-                  Search by Go package path, Caddy module name, or description; caches the latest fetched catalog offline
-                </p>
-              </div>
-              <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-                {searchResult?.updatedAt && (
-                  <span>Updated: {formatTime(searchResult.updatedAt)}</span>
-                )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={searching}
-                  onClick={() => loadRegistry(query, true)}
-                >
-                  <RefreshCw className={`h-3 w-3 ${searching ? "animate-spin" : ""}`} />
-                  Refresh Catalog
-                </Button>
-              </div>
-            </div>
+    <div className="flex h-full flex-col animate-fade-in">
+      {/* Page header */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2">
+        <div>
+          <h1 className="text-[13px] font-semibold text-zinc-50">Plugins & Builder</h1>
+          <p className="text-[10.5px] text-zinc-500">
+            Build custom Caddy binaries with xcaddy in an isolated container and switch safely with automatic rollback
+          </p>
+        </div>
+        {activeTask && (
+          <button
+            type="button"
+            onClick={() => setConsoleOpen(true)}
+            className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-700 cursor-pointer"
+          >
+            <StatusDot tone={taskRunning ? "amber" : activeTask.status === "succeeded" ? "emerald" : "red"} pulse={taskRunning} />
+            <span className="font-mono">{activeTask.taskType}</span>
+            <span className="text-zinc-500">{activeTask.status}</span>
+            <Elapsed from={activeTask.startedAt || activeTask.createdAt} to={activeTask.finishedAt} />
+          </button>
+        )}
+      </div>
 
-            {searchResult?.offlineStale && (
-              <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
-                <span>
-                  Unable to reach the official registry; serving cached local catalog (cached at {formatTime(searchResult.updatedAt)}).
-                </span>
-              </div>
-            )}
-
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-zinc-500" />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid max-w-[1400px] grid-cols-1 gap-3 p-4 xl:grid-cols-[1fr_380px]">
+          {/* Registry */}
+          <Panel
+            icon={Package}
+            title="Plugin registry"
+            description={
+              searchResult?.updatedAt
+                ? `Catalog updated ${formatRelative(searchResult.updatedAt)} · ${searchResult.total ?? packages.length} packages`
+                : "Official Caddy package registry"
+            }
+            actions={
+              <Button variant="outline" size="xs" disabled={searching} onClick={() => loadRegistry(query, true)}>
+                <RefreshCw className={cn(searching && "animate-spin")} /> Refresh catalog
+              </Button>
+            }
+            flush
+            className="flex min-h-100 flex-col"
+            bodyClassName="flex min-h-0 flex-1 flex-col"
+          >
+            <div className="space-y-2 border-b border-zinc-800 p-2">
+              {searchResult?.offlineStale && (
+                <Callout tone="amber" icon={WifiOff}>
+                  Registry unreachable — serving cached catalog from {formatTime(searchResult.updatedAt)}.
+                </Callout>
+              )}
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <Input
-                  className="pl-8"
-                  placeholder="Search package path, module name (e.g. dns.providers.cloudflare / rate_limit), or description..."
+                  className="h-8 pl-7"
+                  placeholder="Search package path, module name (dns.providers.cloudflare, rate_limit) or description..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") loadRegistry(query, false)
+                    if (e.key === "Enter") void loadRegistry(query, false)
                   }}
                 />
-              </div>
-              <Button variant="secondary" onClick={() => loadRegistry(query, false)}>
-                Search
-              </Button>
-            </div>
-
-            <div className="max-h-[420px] divide-y divide-zinc-800/80 overflow-y-auto rounded-md border border-zinc-800 bg-zinc-950">
-              {(searchResult?.packages || []).slice(0, 80).map((pkg: PluginPackage) => {
-                const isSelected = selectedPlugins.some((p) => p.packagePath === pkg.path)
-                return (
-                  <div
-                    key={pkg.path}
-                    className="flex items-start justify-between gap-3 p-3 hover:bg-zinc-900/40"
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                    aria-label="Clear search"
                   >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono text-xs font-medium text-zinc-100">
-                          {pkg.path}
-                        </span>
-                        {pkg.version && <Badge variant="zinc">{pkg.version}</Badge>}
-                        {pkg.required && <Badge variant="emerald">Required by Active Config</Badge>}
-                      </div>
-                      {pkg.description && (
-                        <p className="line-clamp-2 text-xs text-zinc-400">{pkg.description}</p>
-                      )}
-                      {pkg.modules?.length > 0 && (
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {pkg.modules.slice(0, 5).map((m) => (
-                            <span
-                              key={m.name}
-                              className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
-                            >
-                              {m.name}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <Button
-                      size="sm"
-                      variant={isSelected ? "secondary" : "outline"}
-                      onClick={() => toggleSelectPlugin(pkg.path, "")}
-                    >
-                      {isSelected ? "Selected" : "Add to Build"}
-                    </Button>
-                  </div>
-                )
-              })}
-              {!searching && (searchResult?.packages?.length || 0) === 0 && (
-                <div className="py-10 text-center text-xs text-zinc-500">No matching plugins found</div>
-              )}
-            </div>
-          </div>
-
-          {/* Build Parameters Column */}
-          <div className="space-y-4 rounded-md border border-zinc-800 bg-zinc-950/60 p-4 lg:col-span-5">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-100">Isolated xcaddy Build Configuration</h3>
-                <p className="text-[11px] text-zinc-400">
-                  Compiles Linux binaries asynchronously in an isolated builder container
-                </p>
-              </div>
-              <Hammer className="h-4 w-4 text-emerald-400" />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs text-zinc-300">Target Caddy Version</label>
-              <Input
-                className="font-mono"
-                placeholder="e.g. v2.11.4 or latest"
-                value={caddyVersion}
-                onChange={(e) => setCaddyVersion(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs text-zinc-300">
-                  Selected Plugins ({selectedPlugins.length})
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPlugins(REQUIRED_DEFAULTS)}
-                  className="text-[11px] text-emerald-400 hover:underline cursor-pointer"
-                >
-                  Reset to Required Defaults
-                </button>
-              </div>
-
-              <div className="max-h-[220px] space-y-1.5 overflow-y-auto pr-1">
-                {selectedPlugins.map((sp, idx) => (
-                  <div
-                    key={sp.packagePath}
-                    className="grid grid-cols-[1fr_100px_28px] items-center gap-1.5 rounded border border-zinc-800 bg-zinc-900/50 p-1.5"
-                  >
-                    <span className="truncate font-mono text-[11px] text-zinc-200" title={sp.packagePath}>
-                      {sp.packagePath}
-                    </span>
-                    <Input
-                      className="h-6 font-mono text-[11px]"
-                      placeholder="latest"
-                      value={sp.version}
-                      onChange={(e) => {
-                        const next = [...selectedPlugins]
-                        next[idx] = { ...sp, version: e.target.value }
-                        setSelectedPlugins(next)
-                      }}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      onClick={() =>
-                        setSelectedPlugins(selectedPlugins.filter((_, i) => i !== idx))
-                      }
-                    >
-                      <Trash2 className="h-3 w-3 text-zinc-500 hover:text-red-400" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex gap-1.5 pt-1">
-                <Input
-                  className="font-mono text-xs"
-                  placeholder="Enter package path manually (github.com/owner/repo)"
-                  value={manualPkg}
-                  onChange={(e) => setManualPkg(e.target.value)}
-                />
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    const trimmed = manualPkg.trim()
-                    if (!trimmed) return
-                    if (!selectedPlugins.some((p) => p.packagePath === trimmed)) {
-                      setSelectedPlugins([
-                        ...selectedPlugins,
-                        { packagePath: trimmed, version: "" },
-                      ])
-                    }
-                    setManualPkg("")
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add
-                </Button>
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
+            <ProgressBar active={searching && !!searchResult} />
 
-            <Button
-              className="w-full"
-              disabled={
-                activeTask?.status === "running" || activeTask?.status === "pending"
-              }
-              onClick={handleStartBuild}
-            >
-              {activeTask?.taskType === "build" && activeTask?.status === "running" ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> Building Asynchronously...
-                </>
+            <div className="max-h-100 min-h-0 flex-1 overflow-y-auto">
+              {searching && !searchResult ? (
+                <SkeletonRows rows={8} />
+              ) : packages.length === 0 ? (
+                <EmptyState icon={Search} title="No matching plugins" description="Try a different module name or package path." />
               ) : (
-                <>
-                  <Hammer className="h-4 w-4" /> Start Async Linux Binary Build
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-
-        {/* Live Task Log Console */}
-        {activeTask && (
-          <div className="overflow-hidden rounded-md border border-zinc-800 bg-zinc-950">
-            <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/70 px-4 py-2">
-              <div className="flex items-center gap-2 text-xs">
-                <Terminal className="h-4 w-4 text-emerald-400" />
-                <span className="font-mono font-medium text-zinc-100">
-                  Task {activeTask.taskId} ({activeTask.taskType === "build" ? "Plugin Build" : "Binary Switch"})
-                </span>
-                <Badge
-                  variant={
-                    activeTask.status === "succeeded"
-                      ? "emerald"
-                      : activeTask.status === "running" || activeTask.status === "pending"
-                        ? "amber"
-                        : "red"
-                  }
-                >
-                  {activeTask.status}
-                </Badge>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setActiveTask(null)}>
-                Hide Logs
-              </Button>
-            </div>
-            <pre className="max-h-[280px] overflow-y-auto p-3.5 font-mono text-[11px] leading-5 text-zinc-300 whitespace-pre-wrap">
-              {activeTask.logText || "Waiting for log output..."}
-            </pre>
-          </div>
-        )}
-
-        {/* Section 2: Managed Binaries & Switching */}
-        <div className="space-y-3 border-t border-zinc-800 pt-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-zinc-100">
-                Managed Caddy Binaries
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Validates the active configuration against the candidate binary before switching; automatically rolls back to the previous binary if startup or health checks fail
-              </p>
-            </div>
-            <Button variant="outline" size="sm" onClick={loadBinaries}>
-              <RefreshCw className="h-3.5 w-3.5" /> Refresh List
-            </Button>
-          </div>
-
-          <div className="divide-y divide-zinc-800 rounded-md border border-zinc-800 bg-zinc-950">
-            {binaries.map((bin) => {
-              let plugins: { packagePath: string; version?: string }[] = []
-              try {
-                plugins = JSON.parse(bin.pluginsJson || "[]")
-              } catch {
-                plugins = []
-              }
-              return (
-                <div
-                  key={bin.binaryId}
-                  className="flex flex-wrap items-center justify-between gap-4 p-4"
-                >
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Cpu className="h-4 w-4 text-zinc-400" />
-                      <span className="font-mono text-xs font-semibold text-zinc-100">
-                        {bin.binaryId}
-                      </span>
-                      <Badge variant={bin.isActive ? "emerald" : "zinc"}>
-                        {bin.isActive ? "Running" : bin.source === "bundled" ? "Bundled Base Image" : "xcaddy Build"}
-                      </Badge>
-                      <span className="font-mono text-xs text-emerald-400">
-                        {bin.caddyVersion}
-                      </span>
-                      <span className="text-xs text-zinc-500">
-                        {formatBytes(bin.sizeBytes)} · {formatTime(bin.createdAt)}
-                      </span>
-                    </div>
-
-                    <div className="font-mono text-[11px] text-zinc-500">
-                      SHA-256: {bin.sha256 || "—"}
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {plugins.length > 0 ? (
-                        plugins.map((p) => (
-                          <span
-                            key={p.packagePath}
-                            className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] text-zinc-300"
-                          >
-                            {p.packagePath}
-                            {p.version ? `@${p.version}` : ""}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-[11px] text-zinc-500">No third-party plugins</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    {bin.isActive ? (
-                      <Badge variant="emerald" className="px-2.5 py-1">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Active Binary
-                      </Badge>
-                    ) : (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => openSwitchDialog(bin)}
+                <div className={cn("divide-y divide-zinc-800/60 transition-opacity", searching && "opacity-60")}>
+                  {packages.slice(0, 80).map((pkg: PluginPackage) => {
+                    const isSelected = selectedSet.has(pkg.path)
+                    return (
+                      <div
+                        key={pkg.path}
+                        className={cn(
+                          "group flex items-start gap-3 px-3 py-2 transition-colors",
+                          isSelected ? "bg-emerald-500/[0.04]" : "hover:bg-zinc-900/40"
+                        )}
                       >
-                        <ShieldCheck className="h-3.5 w-3.5" /> Validate & Switch
-                      </Button>
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectPlugin(pkg.path)}
+                          className={cn(
+                            "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer",
+                            isSelected
+                              ? "border-emerald-500 bg-emerald-500 text-zinc-950"
+                              : "border-zinc-700 hover:border-zinc-500"
+                          )}
+                          aria-label={isSelected ? "Remove from build" : "Add to build"}
+                        >
+                          {isSelected && <Check className="h-3 w-3" strokeWidth={3} />}
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate font-mono text-[11.5px] font-medium text-zinc-100">{pkg.path}</span>
+                            {pkg.version && <Badge variant="zinc">{pkg.version}</Badge>}
+                            {pkg.required && <Badge variant="emerald">required by config</Badge>}
+                            {pkg.downloads > 0 && (
+                              <span className="text-[10.5px] text-zinc-600 tabular">{pkg.downloads.toLocaleString()} dl</span>
+                            )}
+                          </div>
+                          {pkg.description && (
+                            <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500 group-hover:line-clamp-none">
+                              {pkg.description}
+                            </p>
+                          )}
+                          {pkg.modules?.length > 0 && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {pkg.modules.slice(0, 6).map((m) => (
+                                <span key={m.name} className="rounded bg-zinc-900 px-1.5 py-px font-mono text-[10px] text-zinc-400">
+                                  {m.name}
+                                </span>
+                              ))}
+                              {pkg.modules.length > 6 && (
+                                <span className="text-[10px] text-zinc-600">+{pkg.modules.length - 6}</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <Button
+                          size="xs"
+                          variant={isSelected ? "secondary" : "outline"}
+                          className="shrink-0"
+                          onClick={() => toggleSelectPlugin(pkg.path)}
+                        >
+                          {isSelected ? (
+                            <>
+                              <Check /> Added
+                            </>
+                          ) : (
+                            <>
+                              <Plus /> Add
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    )
+                  })}
+                  {packages.length > 80 && (
+                    <div className="px-3 py-2 text-center text-[11px] text-zinc-500">
+                      Showing 80 of {packages.length} — refine your search to see more
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </Panel>
+
+          {/* Build configuration */}
+          <div className="space-y-3 xl:sticky xl:top-4 xl:self-start">
+            <Panel icon={Hammer} title="Build configuration" description="xcaddy · linux binary · isolated builder">
+              <div className="space-y-3">
+                <Field label="Caddy version">
+                  <Input
+                    className="font-mono"
+                    placeholder="v2.11.4 or latest"
+                    value={caddyVersion}
+                    onChange={(e) => setCaddyVersion(e.target.value)}
+                  />
+                </Field>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-zinc-400">
+                      Plugins <span className="text-zinc-600 tabular">({selectedPlugins.length})</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlugins(REQUIRED_DEFAULTS)}
+                      className="text-[10.5px] text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      Reset to defaults
+                    </button>
+                  </div>
+                  <div className="max-h-[260px] overflow-y-auto rounded-md border border-zinc-800">
+                    {selectedPlugins.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-[11px] text-zinc-500">
+                        No plugins — vanilla Caddy will be built
+                      </div>
+                    ) : (
+                      selectedPlugins.map((sp, idx) => (
+                        <div
+                          key={sp.packagePath}
+                          className="grid grid-cols-[1fr_84px_24px] items-center gap-1 border-b border-zinc-900 px-1.5 py-1 last:border-b-0 animate-fade-in"
+                        >
+                          <span className="truncate pl-1 font-mono text-[11px] text-zinc-200" title={sp.packagePath}>
+                            {sp.packagePath.replace(/^github\.com\//, "")}
+                          </span>
+                          <Input
+                            className="h-6 font-mono text-[11px]"
+                            placeholder="latest"
+                            value={sp.version}
+                            onChange={(e) => {
+                              const next = [...selectedPlugins]
+                              next[idx] = { ...sp, version: e.target.value }
+                              setSelectedPlugins(next)
+                            }}
+                          />
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            className="hover:bg-red-500/10 hover:text-red-400"
+                            onClick={() => setSelectedPlugins(selectedPlugins.filter((_, i) => i !== idx))}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      ))
                     )}
                   </div>
+                  <div className="flex gap-1">
+                    <Input
+                      className="font-mono text-[11px]"
+                      placeholder="github.com/owner/repo"
+                      value={manualPkg}
+                      onChange={(e) => setManualPkg(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") addManual()
+                      }}
+                    />
+                    <Button variant="secondary" size="sm" disabled={!manualPkg.trim()} onClick={addManual}>
+                      <Plus /> Add
+                    </Button>
+                  </div>
                 </div>
-              )
-            })}
+
+                <Button className="w-full" loading={submitting} disabled={taskRunning} onClick={handleStartBuild}>
+                  <Hammer />
+                  {taskRunning && activeTask?.taskType === "build"
+                    ? "Building..."
+                    : taskRunning
+                      ? "Task in progress..."
+                      : "Start build"}
+                </Button>
+              </div>
+            </Panel>
           </div>
+
+          {/* Task console */}
+          {activeTask && (
+            <div className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 xl:col-span-2 animate-slide-up">
+              <button
+                type="button"
+                onClick={() => setConsoleOpen(!consoleOpen)}
+                className="flex w-full items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/60 px-3 py-1.5 text-left cursor-pointer"
+              >
+                <div className="flex min-w-0 items-center gap-2 text-[11.5px]">
+                  <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="truncate font-mono font-medium text-zinc-100">{activeTask.taskId}</span>
+                  <span className="text-zinc-500">{activeTask.taskType === "build" ? "plugin build" : "binary switch"}</span>
+                  <Badge variant={taskVariant(activeTask.status)} dot>
+                    {activeTask.status}
+                  </Badge>
+                  <span className="text-[11px] text-zinc-500">
+                    <Elapsed from={activeTask.startedAt || activeTask.createdAt} to={activeTask.finishedAt} />
+                  </span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {!taskRunning && (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setActiveTask(null)
+                      }}
+                    >
+                      <X /> Dismiss
+                    </Button>
+                  )}
+                  <ChevronDown className={cn("h-3.5 w-3.5 text-zinc-500 transition-transform", !consoleOpen && "-rotate-90")} />
+                </div>
+              </button>
+              <ProgressBar active={taskRunning} />
+              {consoleOpen && (
+                <pre
+                  ref={logRef}
+                  className="max-h-[300px] overflow-y-auto p-3 font-mono text-[11px] leading-[18px] text-zinc-300 whitespace-pre-wrap"
+                >
+                  {activeTask.logText || (
+                    <span className="flex items-center gap-2 text-zinc-500">
+                      <span className="inline-block h-3 w-1.5 animate-pulse bg-zinc-500" /> Waiting for log output...
+                    </span>
+                  )}
+                  {taskRunning && activeTask.logText && (
+                    <span className="ml-0.5 inline-block h-3 w-1.5 translate-y-0.5 animate-pulse bg-emerald-400" />
+                  )}
+                </pre>
+              )}
+            </div>
+          )}
+
+          {/* Managed binaries */}
+          <Panel
+            icon={Boxes}
+            title="Managed Caddy binaries"
+            description="Candidate binaries are validated against the active config before switching; failed startups roll back automatically"
+            actions={
+              <Button variant="outline" size="xs" loading={binariesLoading} onClick={loadBinaries}>
+                <RefreshCw /> Refresh
+              </Button>
+            }
+            flush
+            className="xl:col-span-2"
+          >
+            {binaries === null ? (
+              <SkeletonRows rows={3} />
+            ) : binaries.length === 0 ? (
+              <EmptyState icon={Cpu} title="No managed binaries" description="Build one above to get started." />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[960px] text-left text-xs">
+                  <thead className="border-b border-zinc-800 bg-zinc-900/40 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    <tr>
+                      <th className="px-3 py-2">Binary</th>
+                      <th className="w-28 px-3 py-2">Version</th>
+                      <th className="px-3 py-2">Plugins</th>
+                      <th className="w-36 px-3 py-2">SHA-256</th>
+                      <th className="w-20 px-3 py-2 text-right">Size</th>
+                      <th className="w-24 px-3 py-2">Created</th>
+                      <th className="w-40 px-3 py-2 text-right" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/60">
+                    {binaries.map((bin) => {
+                      const plugins = parsePlugins(bin.pluginsJson)
+                      return (
+                        <tr key={bin.binaryId} className={cn("transition-colors hover:bg-zinc-900/40", bin.isActive && "bg-emerald-500/[0.03]")}>
+                          <td className="px-3 py-2">
+                            <div className="flex items-center gap-2">
+                              <Cpu className={cn("h-3.5 w-3.5 shrink-0", bin.isActive ? "text-emerald-400" : "text-zinc-500")} />
+                              <span className="font-mono text-[11.5px] font-medium text-zinc-100">{bin.binaryId}</span>
+                              <Badge variant={bin.source === "bundled" ? "sky" : "zinc"}>
+                                {bin.source === "bundled" ? "bundled" : "xcaddy"}
+                              </Badge>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 font-mono text-[11px] text-emerald-400">{bin.caddyVersion}</td>
+                          <td className="max-w-0 px-3 py-2">
+                            {plugins.length > 0 ? (
+                              <Tooltip
+                                content={
+                                  <div className="space-y-0.5 font-mono text-[10.5px]">
+                                    {plugins.map((p) => (
+                                      <div key={p.packagePath}>
+                                        {p.packagePath}
+                                        {p.version ? `@${p.version}` : ""}
+                                      </div>
+                                    ))}
+                                  </div>
+                                }
+                              >
+                                <div className="flex items-center gap-1 overflow-hidden">
+                                  {plugins.slice(0, 2).map((p) => (
+                                    <span key={p.packagePath} className="truncate rounded border border-zinc-800 bg-zinc-900 px-1.5 py-px font-mono text-[10.5px] text-zinc-300">
+                                      {p.packagePath.split("/").slice(-1)[0]}
+                                    </span>
+                                  ))}
+                                  {plugins.length > 2 && <span className="shrink-0 text-[10.5px] text-zinc-500">+{plugins.length - 2}</span>}
+                                </div>
+                              </Tooltip>
+                            ) : (
+                              <span className="text-[11px] text-zinc-600">none</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2">
+                            {bin.sha256 ? (
+                              <button
+                                type="button"
+                                title={`${bin.sha256} — click to copy`}
+                                onClick={() => {
+                                  void navigator.clipboard?.writeText(bin.sha256)
+                                  onNotify("SHA-256 copied to clipboard")
+                                }}
+                                className="group/sha flex items-center gap-1 font-mono text-[11px] text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                              >
+                                {bin.sha256.slice(0, 12)}…
+                                <Copy className="h-3 w-3 opacity-0 group-hover/sha:opacity-100" />
+                              </button>
+                            ) : (
+                              <span className="text-zinc-600">—</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-[11px] text-zinc-400 tabular">{formatBytes(bin.sizeBytes)}</td>
+                          <td className="px-3 py-2 text-[11px] text-zinc-400">
+                            <Tooltip content={formatTime(bin.createdAt)}>
+                              <span>{formatRelative(bin.createdAt)}</span>
+                            </Tooltip>
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            {bin.isActive ? (
+                              <Badge variant="emerald">
+                                <CheckCircle2 /> Active
+                              </Badge>
+                            ) : (
+                              <Button variant="secondary" size="xs" disabled={taskRunning} onClick={() => openSwitchDialog(bin)}>
+                                <ShieldCheck /> Validate & switch
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
         </div>
       </div>
 
-      {/* Candidate Binary Validation & Switch Confirmation Dialog */}
-      <Dialog
-        open={Boolean(switchCandidate)}
-        onOpenChange={(open) => !open && setSwitchCandidate(null)}
-      >
+      {/* Candidate binary validation & switch confirmation */}
+      <Dialog open={Boolean(switchCandidate)} onOpenChange={(open) => !open && !switching && setSwitchCandidate(null)}>
         <DialogContent className="max-w-xl">
-          <DialogHeader>
+          <DialogHeader icon={Cpu} tone="amber">
             <DialogTitle>
-              Switch Caddy Binary: {switchCandidate?.binaryId} ({switchCandidate?.caddyVersion})
+              Switch binary · <span className="font-mono">{switchCandidate?.binaryId}</span>
             </DialogTitle>
             <DialogDescription>
-              Switching restarts the Caddy subprocess and may briefly interrupt traffic. If startup or health checks fail, the supervisor will automatically restore the previous binary.
+              Switching restarts the Caddy subprocess ({switchCandidate?.caddyVersion}) and may briefly interrupt traffic.
+              If startup or health checks fail, the supervisor restores the previous binary automatically.
             </DialogDescription>
           </DialogHeader>
-
-          <div className="space-y-3 py-2 text-xs">
-            {validatingCandidate && (
-              <div className="flex items-center gap-2 text-zinc-300">
-                <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
-                Running adapt & validate preflight against the active configuration with candidate binary...
-              </div>
-            )}
-
+          <ProgressBar active={validatingCandidate} />
+          <DialogBody>
+            {validatingCandidate && <LoadingState label="Running adapt & validate preflight with the candidate binary..." className="py-6" />}
             {!validatingCandidate && candidateCheck && (
-              <>
+              <div className="animate-fade-in">
                 {candidateCheck.ok ? (
-                  <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-200">
-                    Preflight passed: Candidate binary is fully compatible with all active sites and global plugin directives.
-                  </div>
+                  <Callout tone="emerald" title="Preflight passed">
+                    Candidate binary is compatible with all active sites and global plugin directives.
+                  </Callout>
                 ) : (
-                  <div className="space-y-2 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-red-200">
-                    <div className="font-semibold">
-                      Preflight failed (switch blocked): {candidateCheck.error}
-                    </div>
+                  <Callout tone="red" title="Preflight failed — switch blocked">
+                    {candidateCheck.error}
                     {candidateCheck.diagnostics?.map((d, i) => (
-                      <div key={i} className="font-mono text-[11px]">
+                      <div key={i} className="mt-1 font-mono text-[11px]">
                         {d.file ? `${d.file}${d.line ? `:${d.line}` : ""} — ` : ""}
                         {d.message}
                       </div>
                     ))}
-                  </div>
+                  </Callout>
                 )}
-              </>
+              </div>
             )}
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setSwitchCandidate(null)}>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="outline" size="sm" disabled={switching} onClick={() => setSwitchCandidate(null)}>
               Cancel
             </Button>
-            <Button
-              disabled={validatingCandidate || !candidateCheck?.ok}
-              onClick={confirmSwitchBinary}
-            >
-              Confirm Restart & Switch Binary
+            <Button size="sm" disabled={validatingCandidate || !candidateCheck?.ok} loading={switching} onClick={confirmSwitchBinary}>
+              Confirm restart & switch
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

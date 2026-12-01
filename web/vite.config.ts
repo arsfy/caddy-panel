@@ -10,6 +10,19 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return
+          if (/[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return "react"
+          if (id.includes("@radix-ui")) return "radix"
+          if (id.includes("lucide-react")) return "icons"
+          return "vendor"
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {
